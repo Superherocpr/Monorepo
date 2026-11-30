@@ -3190,14 +3190,19 @@ export default function SessionDetailClient({
               </button>
             )}
 
-            {/* Show QR Page: classroom rollcall display. Own sessions only:
-                the display's refresh action regenerates the viewer's own code. */}
-            {isOwnSession &&
+            {/* Show QR Page: classroom rollcall display. Same rule as the page's
+                own guard: the class's instructor, or a super admin on any
+                class with an instructor assigned (the display always shows the
+                class instructor's code). No prefetch: loading the page can renew
+                that instructor's stale code, which a hover should never do. */}
+            {canUseInstructorTools &&
+              session.instructor_id &&
               session.approval_status === "approved" &&
               (session.status === "scheduled" ||
                 session.status === "in_progress") && (
                 <Link
                   href={`/admin/sessions/${session.id}/checkin`}
+                  prefetch={false}
                   className="px-4 py-2 bg-red-600 text-white text-sm font-semibold rounded-md hover:bg-red-700 transition-colors"
                 >
                   Show QR Page

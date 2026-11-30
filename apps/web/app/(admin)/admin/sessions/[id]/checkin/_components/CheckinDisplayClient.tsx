@@ -8,6 +8,8 @@
  * the per-session Supabase Realtime broadcast (no reload needed). There is no
  * timer poll: a connection indicator and a Refresh button let the instructor
  * recover if a broadcast is ever missed (see lib/use-rollcall-live.ts).
+ * The code is always the class instructor's; a super admin opening someone
+ * else's class sees whose code it is and gets no "Get new code" button.
  * Used by: app/(admin)/admin/sessions/[id]/checkin/page.tsx
  */
 
@@ -33,6 +35,16 @@ interface Props {
   initialCode: string | null;
   /** Students already verified when the page rendered on the server. */
   initialVerified: VerifiedStudent[];
+  /**
+   * True only for the class's own instructor. The refresh route renews the
+   * CALLER's code, so anyone else pressing it would show a code that sends
+   * students to the wrong class list.
+   */
+  canRefreshCode: boolean;
+  /** Whose code is shown, when the viewer isn't that instructor; else null. */
+  instructorName: string | null;
+  /** Why no working code can exist for this class, or null if one can. */
+  codeUnavailableReason: string | null;
 }
 
 /** Fallback origin for the QR URL during SSR; replaced with the real origin on mount. */
@@ -67,8 +79,24 @@ export default function CheckinDisplayClient({
   startsAt,
   initialCode,
   initialVerified,
+  canRefreshCode,
+  instructorName,
+  codeUnavailableReason,
 }: Props): React.ReactElement {
   const [code, setCode] = useState<string | null>(initialCode);
+
+  // Adopt a new server code when the page data reloads (the roster Refresh
+  // button, tab return, reconnect). Without this the QR stayed on its first
+  // code forever, so a code renewed on another screen left this one dead
+  // with no way to recover short of a full reload. Only a CHANGE in the
+  // server value is adopted, so a just-fetched code from "Get new code" is
+  // never overwritten by an older render. A change to null (renewal failed)
+  // is adopted too: the old code is dead by then and must not stay on screen.
+  const [lastServerCode, setLastServerCode] = useState<string | null>(initialCode);
+  if (initialCode !== lastServerCode) {
+    setLastServerCode(initialCode);
+    setCode(initialCode);
+  }
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -190,9 +218,19 @@ export default function CheckinDisplayClient({
           ) : (
             <div className="w-[min(70vw,340px)] aspect-square border-4 border-dashed border-gray-200 rounded-2xl flex items-center justify-center">
               <p className="text-gray-400 text-sm px-6">
-                No active code for today. Click &ldquo;Get new code&rdquo; below.
+                {codeUnavailableReason ??
+                  (canRefreshCode
+                    ? "No active code for today. Click “Get new code” below."
+                    : "Couldn't create a code for this class. Reload the page to try again.")}
               </p>
             </div>
+          )}
+
+          {/* Whose code this is, when a super admin opened someone else's class */}
+          {instructorName && (
+            <p className="text-sm text-gray-500 mt-4">
+              Rollcall code for {instructorName}
+            </p>
           )}
 
           {/* Plaintext code: for anyone who can't scan */}
@@ -208,16 +246,18 @@ export default function CheckinDisplayClient({
             and enter the code above.
           </p>
 
-          <button
-            type="button"
-            onClick={() => void handleRefresh()}
-            disabled={refreshing}
-            className="mt-8 flex items-center gap-2 text-sm text-gray-400 hover:text-gray-600 disabled:opacity-50 transition-colors"
-            aria-label="Generate a new rollcall code"
-          >
-            <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
-            {refreshing ? "Refreshing…" : "Get new code"}
-          </button>
+          {canRefreshCode && (
+            <button
+              type="button"
+              onClick={() => void handleRefresh()}
+              disabled={refreshing}
+              className="mt-8 flex items-center gap-2 text-sm text-gray-400 hover:text-gray-600 disabled:opacity-50 transition-colors"
+              aria-label="Generate a new rollcall code"
+            >
+              <RefreshCw className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`} />
+              {refreshing ? "Refreshing…" : "Get new code"}
+            </button>
+          )}
 
           {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
         </section>

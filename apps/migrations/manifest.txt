@@ -89,4 +89,5 @@
 0079_whats_new_seen.sql
 0080_revoke_anon_pii_reads.sql
 0081_invoice_travel_fee.sql
+0082_remove_access_code_cron.sql
 replace-user-uuid.sql

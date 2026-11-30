@@ -10,8 +10,7 @@
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
-import { assignFreshAccessCode } from "@/lib/access-code";
-import { isSameBusinessDay } from "@/lib/business-time";
+import { ensureCurrentAccessCode } from "@/lib/access-code";
 import InstructorDashboard from "../_components/dashboard/InstructorDashboard";
 import type {
   TodaySession,
@@ -245,21 +244,13 @@ export default async function AdminDashboardPage() {
   // previous business day. Codes are valid for the whole Eastern calendar day
   // (matches verify-code), so the instructor always has a working code when
   // they open the dashboard.
-  const codeIsStale =
-    !profile.access_code_generated_at ||
-    !isSameBusinessDay(new Date(profile.access_code_generated_at), new Date());
-
-  let accessCode = profile.daily_access_code ?? null;
-  let accessCodeGeneratedAt = profile.access_code_generated_at ?? null;
-
-  if (codeIsStale) {
-    // Shared helper: crypto-random code, retries on unique-index collision
-    const { data: fresh } = await assignFreshAccessCode(admin, user.id);
-    if (fresh) {
-      accessCode = fresh.code;
-      accessCodeGeneratedAt = fresh.generatedAt;
-    }
-  }
+  // Shared helper: crypto-random code, retries on unique-index collision. On
+  // failure it hands back the stale values, which the widget shows as expired.
+  const { code: accessCode, generatedAt: accessCodeGeneratedAt } =
+    await ensureCurrentAccessCode(admin, user.id, {
+      code: profile.daily_access_code ?? null,
+      generatedAt: profile.access_code_generated_at ?? null,
+    });
 
   const role = actor.effectiveRole;
 

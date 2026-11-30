@@ -70,12 +70,24 @@ function serviceClient(): SupabaseClient {
   );
 }
 
+/** Optional knobs for seedRollcallScenario. */
+export interface SeedOptions {
+  /**
+   * When the instructor's code was generated. Defaults to now (a working
+   * code); pass yesterday to seed a stale code that verify-code rejects.
+   */
+  codeGeneratedAt?: Date;
+}
+
 /**
  * Seeds the full rollcall scenario and returns the handles needed by the test.
  * Side effects: inserts 2 profiles, 1 class_session, 1 booking.
  * The access code is random per run so concurrent runs can't collide.
+ * @param options - see SeedOptions
  */
-export async function seedRollcallScenario(): Promise<SeededRollcall> {
+export async function seedRollcallScenario(
+  options: SeedOptions = {}
+): Promise<SeededRollcall> {
   const db = serviceClient();
   // Unique-per-run suffix keeps repeated/concurrent runs from colliding
   const run = Date.now().toString(36);
@@ -117,7 +129,7 @@ export async function seedRollcallScenario(): Promise<SeededRollcall> {
     phone: "5550000001",
     deactivated: false,
     daily_access_code: code,
-    access_code_generated_at: now.toISOString(),
+    access_code_generated_at: (options.codeGeneratedAt ?? now).toISOString(),
   });
   if (instructorError) {
     throw new Error(`[rollcall-seed] instructor insert failed: ${instructorError.message}`);
@@ -203,6 +215,28 @@ export async function fetchRosterRecord(
     .eq("booking_id", seed.bookingId)
     .maybeSingle();
   return data;
+}
+
+/**
+ * Reads a profile's stored rollcall code, so a spec can assert which profile's
+ * code a page showed or renewed.
+ * @param column - "id" for a seeded profile, "email" for a fixed test account
+ * @param value - the id or email to look up
+ * @returns The stored code and its generation timestamp, or null if no row.
+ */
+export async function fetchAccessCode(
+  column: "id" | "email",
+  value: string
+): Promise<{ code: string | null; generatedAt: string | null } | null> {
+  const db = serviceClient();
+  const { data } = await db
+    .from("profiles")
+    .select("daily_access_code, access_code_generated_at")
+    .eq(column, value)
+    .maybeSingle();
+  return data
+    ? { code: data.daily_access_code, generatedAt: data.access_code_generated_at }
+    : null;
 }
 
 /**

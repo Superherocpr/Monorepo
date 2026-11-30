@@ -1,17 +1,25 @@
 /**
  * Rollcall QR display page: /admin/sessions/[id]/checkin
  * Server component: designed to be projected or shown to students in the
- * classroom. Shows a large QR code + the instructor's daily rollcall code,
- * plus a live-updating list of students who have verified for THIS session.
- * Only the session's own instructor may view it (the refresh action
- * regenerates the caller's own code, so it must be their session).
+ * classroom. Shows a large QR code + the class instructor's daily rollcall
+ * code, plus a live-updating list of students who have verified for THIS
+ * session. Open to the session's own instructor (any teaching role) and to
+ * super admins on any session.
+ *
+ * The code shown is always the CLASS INSTRUCTOR's, never the viewer's:
+ * verify-code maps a code to its owner's classes, so any other code would
+ * send students to the wrong class list. For the same reason only the
+ * instructor gets the "Get new code" button (that route renews the caller's
+ * own code); a stale code is renewed here on load instead.
  * Auth guard is provided by app/(admin)/layout.tsx.
  */
 
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
-import { isSameBusinessDay } from "@/lib/business-time";
+import { canUseInstructorToolsOn, isTeachingRole } from "@/lib/auth/view-as-constants";
+import { ensureCurrentAccessCode } from "@/lib/access-code";
+import type { UserRole } from "@/types/users";
 import CheckinDisplayClient, {
   type VerifiedStudent,
 } from "./_components/CheckinDisplayClient";
@@ -53,26 +61,41 @@ export default async function CheckinDisplayPage({ params }: PageProps) {
 
   if (!session) redirect("/admin/sessions");
 
-  // Only the session's own instructor may open the display: the refresh
-  // button regenerates the caller's own daily code, which would desync the
-  // QR from the class if a different user pressed it.
-  if (session.instructor_id !== actor.user.id) {
+  // An unassigned class has no code to show. Otherwise the same rule as every
+  // other instructor tool: a teaching role on their own class, super admin on
+  // any. Effective role, so a super admin viewing as an instructor is limited
+  // to their own classes like a real instructor.
+  const instructorId: string | null = session.instructor_id;
+  if (
+    !instructorId ||
+    !canUseInstructorToolsOn(actor.effectiveRole, actor.user.id, instructorId)
+  ) {
     redirect(`/admin/sessions/${id}`);
   }
+  const viewerIsInstructor = instructorId === actor.user.id;
 
-  // Fetch the instructor's current rollcall code. A code generated on a
-  // previous business day is expired (mirrors verify-code): pass null so
-  // the client prompts for a fresh one instead of displaying a dead QR.
-  const { data: profile } = await admin
+  const { data: instructor } = await admin
     .from("profiles")
-    .select("daily_access_code, access_code_generated_at")
-    .eq("id", session.instructor_id)
+    .select("first_name, last_name, role, deactivated, daily_access_code, access_code_generated_at")
+    .eq("id", instructorId)
     .single();
 
-  const codeIsCurrent =
-    profile?.daily_access_code &&
-    profile.access_code_generated_at &&
-    isSameBusinessDay(new Date(profile.access_code_generated_at), new Date());
+  // verify-code only accepts codes owned by an active teaching-role profile.
+  // Anyone else's code would never work, so don't create or show one.
+  const codeUsable =
+    !!instructor &&
+    !instructor.deactivated &&
+    isTeachingRole(instructor.role as UserRole);
+
+  // Renew a missing or stale code (safe: verify-code already rejects it), so
+  // the page always opens with a working QR. A current code is never touched,
+  // because the instructor may already be showing it on another screen.
+  const current = codeUsable
+    ? await ensureCurrentAccessCode(admin, instructorId, {
+        code: instructor.daily_access_code ?? null,
+        generatedAt: instructor.access_code_generated_at ?? null,
+      })
+    : null;
 
   // Students who actively confirmed their info via rollcall for this session.
   const verified: VerifiedStudent[] = (
@@ -92,8 +115,19 @@ export default async function CheckinDisplayPage({ params }: PageProps) {
       classTypeName={classType?.name ?? "Class"}
       locationName={location?.name ?? ""}
       startsAt={session.starts_at}
-      initialCode={codeIsCurrent ? profile!.daily_access_code : null}
+      initialCode={current?.isCurrent ? current.code : null}
       initialVerified={verified}
+      canRefreshCode={viewerIsInstructor && codeUsable}
+      instructorName={
+        viewerIsInstructor || !instructor
+          ? null
+          : `${instructor.first_name} ${instructor.last_name}`
+      }
+      codeUnavailableReason={
+        codeUsable
+          ? null
+          : "This class's instructor account is deactivated or can't run rollcall, so there is no working code. Assign an active instructor to this class first."
+      }
     />
   );
 }

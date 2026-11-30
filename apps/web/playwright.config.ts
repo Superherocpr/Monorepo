@@ -75,7 +75,7 @@ export default defineConfig({
     // ── Admin tests: uses saved admin session ────────────────────────────────
     {
       name: "admin",
-      testMatch: /e2e\/admin\.spec\.ts/,
+      testMatch: /e2e\/(admin|rollcall-display)\.spec\.ts/,
       dependencies: ["setup-admin"],
       use: {
         ...devices["Desktop Chrome"],
