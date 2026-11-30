@@ -23,6 +23,27 @@
 import type { ChangelogEntry } from "@/types/changelog";
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // ── 1.10.0 ─────────────────────────────────────────────────────────────────
+  {
+    version: "1.10.0",
+    date: "2026-11-30",
+    kind: "new",
+    title: "Run rollcall for any class",
+    summary:
+      "Super admins now see the Show QR Page button on every approved class that has an instructor, not just their own. The QR page shows that instructor's code, so students who scan it land on the right class, and it says whose code it is. If the instructor's code is from an earlier day, opening the page makes a fresh one. The Get new code button only appears for the class's own instructor.",
+    roles: ["super_admin"],
+    href: "/admin/sessions",
+  },
+  {
+    version: "1.10.0",
+    date: "2026-11-30",
+    kind: "fixed",
+    title: "Rollcall codes no longer change during evening classes",
+    summary:
+      "Every rollcall code used to be replaced at 7 pm (8 pm in summer), so a QR code on screen during an evening class quietly stopped working. Codes now last the whole day. The QR page also opens with a working code even if yesterday's was still loaded, and pressing Refresh on the QR page picks up a code that was changed on another screen.",
+    roles: ["super_admin", "manager", "instructor"],
+    href: "/admin/sessions",
+  },
   // ── 1.9.1 ──────────────────────────────────────────────────────────────────
   {
     version: "1.9.1",

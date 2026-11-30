@@ -73,26 +73,30 @@ function StepContainer({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Large primary action button. */
+/** Large primary action button. `tone="success"` makes it green (used for the check-in confirmation). */
 function PrimaryButton({
   children,
   onClick,
   disabled,
   loading,
   type = "button",
+  tone = "default",
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   loading?: boolean;
   type?: "button" | "submit";
+  tone?: "default" | "success";
 }) {
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled || loading}
-      className="w-full bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-lg font-semibold py-4 rounded-xl transition-colors"
+      className={`w-full ${
+        tone === "success" ? "bg-green-600 hover:bg-green-700" : "bg-red-600 hover:bg-red-700"
+      } disabled:opacity-50 text-white text-lg font-semibold py-4 rounded-xl transition-colors`}
     >
       {loading ? (
         <span className="flex items-center justify-center gap-2">
@@ -654,8 +658,8 @@ export default function RollcallPage() {
         {error && <ErrorMsg message={error} />}
 
         <div className="space-y-3">
-          <PrimaryButton onClick={handleDirectCheckin} loading={loading}>
-            This is correct — Check Me In
+          <PrimaryButton onClick={handleDirectCheckin} loading={loading} tone="success">
+            This is correct. Check Me In
           </PrimaryButton>
 
           <SecondaryButton onClick={handleStartEdit} disabled={loading}>
