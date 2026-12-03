@@ -42,7 +42,7 @@ import { applyDiscountPercent, normalizeDiscountPercent } from "@/lib/session-pr
 import { resolveTeamTravelFee, validateTravelFee } from "@/lib/team-travel-fee";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnySupabaseClient = SupabaseClient<any, "public", any>;
+export type AnySupabaseClient = SupabaseClient<any, "public", any>;
 
 /** Main SuperHeroCPR cancellation line, used unless an instructor owns the booking. */
 export const MAIN_CANCELLATION_PHONE = "(813) 966-3969";
@@ -919,6 +919,8 @@ interface TeamBookingInvoiceRow {
   total_price: number | string | null;
   price_per_seat: number | string | null;
   invoice_id: string | null;
+  /** Set when staff dismissed the alert because the company paid outside the system. */
+  billing_dismissed_at: string | null;
 }
 
 /**
@@ -980,7 +982,7 @@ export async function ensureTeamInvoice(
     .from("team_bookings")
     .select(
       `id, session_id, company_name, contact_name, contact_email, contact_phone,
-       payment_mode, total_price, price_per_seat, invoice_id`
+       payment_mode, total_price, price_per_seat, invoice_id, billing_dismissed_at`
     )
     .eq("id", args.teamBookingId)
     .maybeSingle();
@@ -998,6 +1000,16 @@ export async function ensureTeamInvoice(
 
   if (booking.invoice_id) {
     return { status: "already_linked", invoiceId: booking.invoice_id };
+  }
+
+  // Dismissed = the company paid outside the system. Every path that raises a
+  // team invoice (button, retry sweep, post-class sweep) goes through here, so
+  // this one check stops them all from billing a company that has already paid.
+  if (booking.billing_dismissed_at) {
+    return {
+      status: "not_applicable",
+      reason: "This booking was marked as paid outside the system, so no invoice will be raised. Undo that first if you want to bill it.",
+    };
   }
 
   if (!isCompanyBilled(booking.payment_mode)) {

@@ -325,6 +325,7 @@ export const GROUPS: GroupDef[] = [
           "Button to create a new invoice at the top of the page",
           "Corporate invoices raised from a team booking carry a Team tag so you can pick them out from ordinary group invoices",
           { text: "A red panel above the list shows any company team bookings that were never invoiced, with the total owed and a one-click Raise invoice for each: these have no invoice yet, so they cannot appear in the list itself", role: "manager" },
+          { text: "If a company paid outside the system, press Dismiss next to Raise invoice, pick Paid by check, Paid in cash or type a reason, and confirm. The booking leaves the panel and is never invoiced automatically. Undo it from the class page if it was a mistake", role: "manager" },
           { text: "Per-signup team bookings only join that panel once their class has ended, since before that they are meant to be uninvoiced. They show the rate per signup rather than a total, because the total depends on final numbers", role: "manager" },
         ],
       },
