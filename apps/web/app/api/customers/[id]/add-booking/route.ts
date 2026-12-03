@@ -1,9 +1,15 @@
 /**
  * POST /api/customers/[id]/add-booking
- * Called by: CustomerDetailClient — "Add Booking" slide-in panel
- * Auth: Manager and super_admin only
- * Creates a manual booking for the customer in an approved upcoming session.
- * Requires a reason explaining why the booking is being added manually.
+ * Called by: CustomerDetailClient — "Add Booking" slide-in panel, and the
+ *            "Add Student to Class" modal on /admin/sessions/[id]
+ * Auth: Manager and super_admin for any class. An instructor only for their OWN
+ *       class, and only while a super admin has switched on "Let instructors add
+ *       students without payment" (Settings > General). That setting is read on
+ *       every request here, so this route is the enforcement point: hiding the
+ *       button in the UI is a convenience, not the control.
+ * Creates a manual (unpaid) booking for the customer in an approved class that
+ * has not ended. Requires a reason explaining why the booking is being added.
+ * Refuses a customer who already holds a booking in the class.
  * Sends a booking confirmation email to the customer if email settings are configured.
  */
 
@@ -12,12 +18,19 @@ import { requireApiRole } from "@/lib/auth/effective-role";
 import { sendEmail, isEmailConfigured } from "@/lib/send-email";
 import { bookingConfirmationEmail, instructorBookingNotificationEmail } from "@/lib/emails";
 import { hasClassEnded } from "@/lib/business-time";
+import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { isInstructorFreeAddEnabled } from "@/lib/instructor-free-add";
 
 /** Session statuses that can still take a manual booking (see the check below). */
 const BOOKABLE_STATUSES: readonly string[] = ["scheduled", "in_progress"];
 
+/** Shortest reason an instructor may give: it is the only record of why no one paid. */
+const MIN_INSTRUCTOR_REASON_LENGTH = 3;
+
 /**
  * Adds a manual booking for the specified customer.
+ * Side effects: inserts a bookings row (stamped instructor_free_add when an
+ * instructor made it), emails the customer and the class instructor.
  * @param request - POST request with JSON body: { sessionId: string; reason: string }
  * @param params - Route params containing the customer ID.
  */
@@ -30,10 +43,23 @@ export async function POST(
   const supabase = await createAdminClient();
 
   // ── Auth & role check ──────────────────────────────────────────────────────
-  const authResult = await requireApiRole(["manager", "super_admin"]);
+  const authResult = await requireApiRole(TEACHING_ROLES);
   if ("error" in authResult) return authResult.error;
   const { actor } = authResult;
   const user = actor.user;
+  // Judged on the effective role, so a super admin viewing as an instructor is
+  // held to exactly what an instructor can do.
+  const isInstructor = actor.effectiveRole === "instructor";
+
+  if (isInstructor && !(await isInstructorFreeAddEnabled())) {
+    return Response.json(
+      {
+        success: false,
+        error: "Adding students without payment is turned off. Charge their card to add them.",
+      },
+      { status: 403 }
+    );
+  }
 
   // ── Parse body ─────────────────────────────────────────────────────────────
   let body: { sessionId?: unknown; reason?: unknown };
@@ -53,6 +79,13 @@ export async function POST(
     return Response.json({ success: false, error: "A reason is required for manual bookings." }, { status: 400 });
   }
 
+  if (isInstructor && reason.trim().length < MIN_INSTRUCTOR_REASON_LENGTH) {
+    return Response.json(
+      { success: false, error: "Enter a reason for adding this student without payment." },
+      { status: 400 }
+    );
+  }
+
   // ── Verify session is approved and has spots ───────────────────────────────
   const { data: session } = await supabase
     .from("class_sessions")
@@ -61,7 +94,7 @@ export async function POST(
       class_types ( name ),
       locations ( name, address, city, state, zip ),
       profiles!instructor_id ( first_name, last_name, email, phone ),
-      bookings!session_id ( id, cancelled )`
+      bookings!session_id ( id, customer_id, cancelled )`
     )
     .eq("id", sessionId)
     .single();
@@ -80,6 +113,14 @@ export async function POST(
     );
   }
 
+  // Instructors add to their own class only. Managers and super admins may add to any.
+  if (isInstructor && session.instructor_id !== user.id) {
+    return Response.json(
+      { success: false, error: "You can only add students to your own classes." },
+      { status: 403 }
+    );
+  }
+
   // A class in progress can still take a student; only a finished one cannot.
   if (hasClassEnded(session.starts_at, session.ends_at)) {
     return Response.json(
@@ -88,9 +129,20 @@ export async function POST(
     );
   }
 
-  const confirmedCount = (session.bookings ?? []).filter(
+  const activeBookings = (session.bookings ?? []).filter(
     (b: { cancelled: boolean }) => !b.cancelled
-  ).length;
+  );
+
+  // book_spot's duplicate guard covers only online bookings, so a manual add
+  // would happily seat the same student twice (and use up a second seat).
+  if (activeBookings.some((b: { customer_id: string }) => b.customer_id === customerId)) {
+    return Response.json(
+      { success: false, error: "This student is already booked into this class." },
+      { status: 409 }
+    );
+  }
+
+  const confirmedCount = activeBookings.length;
 
   if (confirmedCount >= session.max_capacity) {
     return Response.json(
@@ -106,6 +158,9 @@ export async function POST(
     booking_source: "manual",
     created_by: user.id,
     manual_booking_reason: reason.trim(),
+    // Marks a deliberate instructor free add so the health check that watches
+    // instructor bookings for missing payments does not flag it.
+    instructor_free_add: isInstructor,
     cancelled: false,
   });
 

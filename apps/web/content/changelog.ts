@@ -23,6 +23,16 @@
 import type { ChangelogEntry } from "@/types/changelog";
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // ── 1.11.0 ─────────────────────────────────────────────────────────────────
+  {
+    version: "1.11.0",
+    date: "2026-12-03",
+    kind: "new",
+    title: "Let instructors add students without payment",
+    summary:
+      "Super admins can now turn on Let instructors add students without payment under Settings, General, Instructor Permissions. It is off by default. When it is on, an instructor sees an Add button next to each customer on their own class, with no card charge. They must type a reason first, such as that the student paid cash, and it is saved on the booking. When it is off, instructors can still add a student by charging their card. Managers and super admins are not affected, and adding the same student to a class twice is now refused.",
+    href: "/admin/settings",
+  },
   // ── 1.10.0 ─────────────────────────────────────────────────────────────────
   {
     version: "1.10.0",

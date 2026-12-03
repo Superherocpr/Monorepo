@@ -284,6 +284,8 @@ interface Props {
   instructors: InstructorOption[];
   /** Add-ons eligible for this session's class type: empty if the class type has none. */
   eligibleAddons: AddonOption[];
+  /** Whether a super admin has let instructors add students without payment (Settings > General). */
+  instructorFreeAddEnabled: boolean;
 }
 
 // ─── Badge helper functions ───────────────────────────────────────────────────
@@ -428,6 +430,7 @@ export default function SessionDetailClient({
   locations,
   instructors,
   eligibleAddons,
+  instructorFreeAddEnabled,
 }: Props) {
   const router = useRouter();
 
@@ -471,23 +474,31 @@ export default function SessionDetailClient({
   const canManagePhotos = isManager || (isInstructor && isOwnSession);
 
   /**
-   * Whether a booking can be created WITHOUT taking payment.
-   *
-   * Managers and super admins can add a student and charge a card as two
-   * independent actions. Instructors deliberately cannot: for them the only
-   * route to a new booking is a settled card charge, enforced server-side by
-   * /api/sessions/[id]/charge-and-book. The modal is otherwise identical for
-   * both: this flag only removes the standalone "Add" action and switches
-   * which endpoint the card form submits to.
+   * Whether the viewer gets the full manager register: the unrestricted customer
+   * search, the "Charge only" mode, and charging as a step separate from adding.
+   * Managers and super admins only. Instructors keep the narrow customer lookup
+   * and can only ever charge-and-add, enforced server-side by
+   * /api/sessions/[id]/charge-and-book.
    */
-  const canAddWithoutCharging = isManager;
+  const hasManagerRegister = isManager;
+
+  /**
+   * Whether the viewer sees the standalone "Add" action, which books a student
+   * with no payment. Always true for managers. For an instructor it is true only
+   * on their own class and only while a super admin has the setting on; the
+   * server re-checks both on every request (/api/customers/[id]/add-booking).
+   */
+  const canAddFree = isManager || (isInstructor && isOwnSession && instructorFreeAddEnabled);
+
+  /** An instructor's free add must carry a typed reason: it is the audit trail for no payment. */
+  const needsFreeAddReason = canAddFree && !isManager;
 
   // Memoized so TourButton's auto-launch effect (keyed on the steps
   // reference) doesn't re-fire on every render of this frequently-updating
-  // component; canAddWithoutCharging never changes mid-session anyway.
+  // component; the role flags never change mid-session anyway.
   const addStudentSteps = useMemo(
-    () => getAddStudentSteps(canAddWithoutCharging),
-    [canAddWithoutCharging]
+    () => getAddStudentSteps({ canAddFree, hasManagerRegister }),
+    [canAddFree, hasManagerRegister]
   );
 
   /**
@@ -622,6 +633,8 @@ export default function SessionDetailClient({
   const [isAddingStudent, setIsAddingStudent] = useState(false);
   const [addStudentError, setAddStudentError] = useState<string | null>(null);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerSearchResult | null>(null);
+  /** The reason an instructor types before a free add (managers use a fixed one). */
+  const [freeAddReason, setFreeAddReason] = useState("");
   const [paypalClientToken, setPaypalClientToken] = useState<string | undefined>(undefined);
   const [paypalClientTokenError, setPaypalClientTokenError] = useState(false);
   /**
@@ -655,7 +668,7 @@ export default function SessionDetailClient({
    * independent register charge. Instructors always book; they have no choice.
    */
   const [managerChargeMode, setManagerChargeMode] = useState<"book" | "charge_only">("book");
-  const chargeAddsStudent = !canAddWithoutCharging || managerChargeMode === "book";
+  const chargeAddsStudent = !hasManagerRegister || managerChargeMode === "book";
 
   // Inline "student has no account yet" form inside the add-student modal:
   // the walk-in at the door is usually not in the system.
@@ -1071,7 +1084,7 @@ export default function SessionDetailClient({
         // use the narrower lookup route: same result shape and columns, but it
         // requires a real search term instead of dumping the customer list.
         const url = new URL(
-          canAddWithoutCharging ? "/api/customers/search" : "/api/customers/lookup",
+          hasManagerRegister ? "/api/customers/search" : "/api/customers/lookup",
           window.location.origin
         );
         if (query.length >= 2) {
@@ -1099,7 +1112,7 @@ export default function SessionDetailClient({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [showAddStudentModal, customerSearchQuery, canAddWithoutCharging]);
+  }, [showAddStudentModal, customerSearchQuery, hasManagerRegister]);
 
   /**
    * Creates an account for a walk-in who isn't in the system yet, then selects
@@ -1173,7 +1186,7 @@ export default function SessionDetailClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sessionId: session.id,
-          reason: "Added manually from session page.",
+          reason: needsFreeAddReason ? freeAddReason.trim() : "Added manually from session page.",
         }),
       });
 
@@ -2018,9 +2031,11 @@ export default function SessionDetailClient({
               <div>
                 <h2 className="text-base font-bold text-gray-900">Add Student to Class</h2>
                 <p className="text-sm text-gray-500">
-                  {canAddWithoutCharging
+                  {hasManagerRegister
                     ? "Search customers by name, email, or phone, then charge a card or add the student separately."
-                    : "Search customers by name, email, or phone, then charge their card to add them to the class."}
+                    : canAddFree
+                      ? "Search customers by name, email, or phone, then add them without payment or charge their card."
+                      : "Search customers by name, email, or phone, then charge their card to add them to the class."}
                 </p>
               </div>
               <button
@@ -2128,12 +2143,32 @@ export default function SessionDetailClient({
                   </div>
                 )}
 
+                {needsFreeAddReason && (
+                  <div data-tour="add-student-reason">
+                    <label
+                      htmlFor="free-add-reason"
+                      className="block text-xs font-medium text-gray-600 mb-1"
+                    >
+                      Reason for adding without payment (required to use Add)
+                    </label>
+                    <input
+                      id="free-add-reason"
+                      type="text"
+                      value={freeAddReason}
+                      onChange={(e) => setFreeAddReason(e.target.value)}
+                      maxLength={200}
+                      placeholder="For example: paid cash at the door"
+                      className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
+                    />
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between text-xs text-gray-500">
                   <span>{customerSearchResults.length} customer{customerSearchResults.length === 1 ? "" : "s"} found</span>
                   <span>
                     {isLoadingCustomerSearch
                       ? "Loading…"
-                      : canAddWithoutCharging
+                      : hasManagerRegister
                         ? "Showing up to 100 results"
                         : "Showing up to 20 matches"}
                   </span>
@@ -2157,7 +2192,7 @@ export default function SessionDetailClient({
                           <td colSpan={6} className="px-4 py-6 text-center text-sm text-gray-500">
                             {isLoadingCustomerSearch
                               ? "Searching customers…"
-                              : !canAddWithoutCharging && customerSearchQuery.trim().length < 3
+                              : !hasManagerRegister && customerSearchQuery.trim().length < 3
                                 ? "Type a name, email, or phone number to search."
                                 : "No customers match that search."}
                           </td>
@@ -2170,15 +2205,18 @@ export default function SessionDetailClient({
                           >
                             <td className="px-4 py-3">
                               <div className="flex flex-col gap-2">
-                                {/* Adding without payment is a manager action.
-                                    For instructors the only path to a booking
-                                    is the charge panel, so Select becomes the
-                                    row's primary action. */}
-                                {canAddWithoutCharging && (
+                                {/* Adding without payment is a manager action, or an
+                                    instructor's while the Settings toggle is on. Without
+                                    it the only path to a booking is the charge panel, so
+                                    Select becomes the row's primary action. */}
+                                {canAddFree && (
                                   <button
                                     type="button"
                                     onClick={() => void handleAddStudent(customer.id)}
-                                    disabled={isAddingStudent}
+                                    disabled={
+                                      isAddingStudent ||
+                                      (needsFreeAddReason && freeAddReason.trim().length < 3)
+                                    }
                                     className="px-3 py-1.5 bg-red-600 text-white text-xs font-semibold rounded-md hover:bg-red-700 transition-colors disabled:opacity-50"
                                   >
                                     {isAddingStudent ? "Adding…" : "Add"}
@@ -2188,7 +2226,7 @@ export default function SessionDetailClient({
                                   type="button"
                                   onClick={() => setSelectedCustomer(customer)}
                                   className={
-                                    canAddWithoutCharging
+                                    canAddFree
                                       ? "px-3 py-1.5 border border-gray-300 text-gray-700 text-xs rounded-md hover:bg-gray-50 transition-colors"
                                       : "px-3 py-1.5 bg-red-600 text-white text-xs font-semibold rounded-md hover:bg-red-700 transition-colors"
                                   }
@@ -2235,7 +2273,7 @@ export default function SessionDetailClient({
                 </div>
 
                 {/* Managers choose what the charge does; instructors always book. */}
-                {canAddWithoutCharging && (
+                {hasManagerRegister && (
                   <fieldset data-tour="add-student-mode">
                     <legend className="block text-sm font-medium text-gray-700 mb-1">
                       What should the charge do?
@@ -2340,7 +2378,7 @@ export default function SessionDetailClient({
                   ) : paypalClientTokenError ? (
                     <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
                       Card payment could not be initialized right now.
-                      {canAddWithoutCharging
+                      {canAddFree
                         ? " You can still add the student without charging their card."
                         : " Close this dialog and try again."}
                     </div>
@@ -3332,7 +3370,7 @@ export default function SessionDetailClient({
                 </span>
               </h2>
               {/* Student management actions: managers, plus instructors on
-                  their own class (charge-to-add only, see canAddWithoutCharging) */}
+                  their own class (instructors: charge-to-add, or free add when enabled; see canAddFree) */}
               {canAddStudents && (
                 <div className="flex items-center gap-4">
                   <TourButton id="add-student" steps={addStudentSteps} />
@@ -3345,6 +3383,7 @@ export default function SessionDetailClient({
                       setCustomerSearchResults([]);
                       setCustomerSearchError(null);
                       setAddStudentError(null);
+                      setFreeAddReason("");
                       setSelectedCustomer(null);
                       // Prefill the class price for the charge-to-add flow (the
                       // default for every role): still editable, since walk-in
