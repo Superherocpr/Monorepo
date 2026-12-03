@@ -605,6 +605,20 @@ describe("ensureTeamInvoice", () => {
     createAndSendInvoiceMock.mockReset();
   });
 
+  test("refuses to bill a booking staff dismissed as paid outside the system", async () => {
+    const supabase = mockSupabase({
+      team_bookings: companyRow({ billing_dismissed_at: "2026-12-03T15:00:00Z" }),
+    });
+
+    const result = await ensureTeamInvoice(supabase as never, {
+      teamBookingId: TEAM_ID,
+      actorId: CREATOR_ID,
+    });
+
+    expect(result.status).toBe("not_applicable");
+    expect(createAndSendInvoiceMock).not.toHaveBeenCalled();
+  });
+
   test("refuses to raise a second invoice when one is already linked", async () => {
     const supabase = mockSupabase({
       team_bookings: companyRow({ invoice_id: "already-there" }),

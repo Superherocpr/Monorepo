@@ -91,4 +91,5 @@
 0081_invoice_travel_fee.sql
 0082_remove_access_code_cron.sql
 0083_instructor_free_add.sql
+0084_team_booking_dismiss_invoice.sql
 replace-user-uuid.sql

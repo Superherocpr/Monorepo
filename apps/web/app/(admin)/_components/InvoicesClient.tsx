@@ -10,6 +10,7 @@ import { useState, useMemo } from "react";
 import Link from "next/link";
 import { AlertTriangle, FileText } from "lucide-react";
 import RaiseTeamInvoiceButton from "@/app/(admin)/_components/RaiseTeamInvoiceButton";
+import DismissTeamInvoiceButton from "@/app/(admin)/_components/DismissTeamInvoiceButton";
 import type { InvoiceStatus, InvoiceType } from "@/types/invoices";
 import type { PaymentPlatform, UserRole } from "@/types/users";
 import {
@@ -251,7 +252,7 @@ export default function InvoicesClient({
                       {booking.perSignup ? " · billed per signup, class has ended" : ""}
                     </p>
                   </div>
-                  <div className="shrink-0 flex items-center gap-4">
+                  <div className="shrink-0 flex flex-wrap items-center gap-3 sm:justify-end">
                     <span className="font-semibold text-gray-900">
                       {formatCurrency(booking.totalPrice)}
                       {booking.perSignup ? (
@@ -259,6 +260,7 @@ export default function InvoicesClient({
                       ) : null}
                     </span>
                     <RaiseTeamInvoiceButton teamBookingId={booking.id} compact />
+                    <DismissTeamInvoiceButton teamBookingId={booking.id} />
                   </div>
                 </li>
               ))}

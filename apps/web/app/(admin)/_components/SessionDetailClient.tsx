@@ -34,6 +34,7 @@ import {
   type StudentDocumentRecord,
 } from "@/app/(admin)/admin/sessions/[id]/actions";
 import RaiseTeamInvoiceButton from "@/app/(admin)/_components/RaiseTeamInvoiceButton";
+import RestoreTeamInvoiceButton from "@/app/(admin)/_components/RestoreTeamInvoiceButton";
 import { PayPalProvider } from "@paypal/react-paypal-js/sdk-v6";
 import { CardPaymentSection } from "@/app/_components/PayPalCardPaymentSection";
 import { MockCardPaymentSection } from "@/app/_components/MockCardPaymentSection";
@@ -232,6 +233,13 @@ export interface SessionTeamBooking {
   invoice_id: string | null;
   /** When the signup link was emailed to the contact. Null until it is sent. */
   contact_link_sent_at: string | null;
+  /**
+   * Set when staff marked this booking as paid outside the system (a check,
+   * cash). It then has no invoice by design and nothing will bill it.
+   */
+  billing_dismissed_at: string | null;
+  /** Why it was dismissed; always present when billing_dismissed_at is. */
+  billing_dismissed_reason: string | null;
   /**
    * The full public signup URL. Built server-side from NEXT_PUBLIC_BASE_URL:
    * the same source the share-link email uses: so it renders identically on
@@ -2712,6 +2720,7 @@ export default function SessionDetailClient({
                 This is a fault, so it reads as one. */}
             {session.team_booking.payment_mode === "company" &&
               !session.team_booking.invoice_id &&
+              !session.team_booking.billing_dismissed_at &&
               isManager && (
                 <div className="border-t border-indigo-200 pt-3 flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -2729,6 +2738,7 @@ export default function SessionDetailClient({
                 so this is neutral and explains when billing happens by itself. */}
             {session.team_booking.payment_mode === "company_per_signup" &&
               !session.team_booking.invoice_id &&
+              !session.team_booking.billing_dismissed_at &&
               isManager && (
                 <div className="border-t border-indigo-200 pt-3 flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -2741,6 +2751,19 @@ export default function SessionDetailClient({
                     </p>
                   </div>
                   <RaiseTeamInvoiceButton teamBookingId={session.team_booking.id} />
+                </div>
+              )}
+
+            {/* Paid outside the system: no invoice by design. Undo puts it back. */}
+            {session.team_booking.billing_dismissed_at &&
+              !session.team_booking.invoice_id &&
+              isManager && (
+                <div className="border-t border-indigo-200 pt-3 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-indigo-900">
+                    <span className="font-semibold">Handled outside the system:</span>{" "}
+                    {session.team_booking.billing_dismissed_reason}
+                  </p>
+                  <RestoreTeamInvoiceButton teamBookingId={session.team_booking.id} />
                 </div>
               )}
 

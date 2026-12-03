@@ -249,6 +249,7 @@ this mode is invoiced late rather than at creation:
 |---|---|
 | Nightly sweep (`retry-team-booking-invoices`) | Once the class has **ended**. Skipped silently before that: an uninvoiced per-signup booking is correct, not a breach |
 | Raise invoice button | Any time, on the class page or the invoices page. Bills whoever has signed up at that moment |
+| Dismiss (2026-12-03, migration 0084) | Manager+ marks a company booking "paid outside the system" with a required reason (Paid by check / Paid in cash / typed). `team_bookings.billing_dismissed_at` then removes it from the invoices band, the retry sweep and canary #8, and `ensureTeamInvoice` refuses it, so the button and both sweeps stop. Undo is on the class page. **Unapplied** to any environment; apply after 0083, which owns the same function |
 
 Two things this mode needed that the flat one did not:
 

@@ -23,6 +23,17 @@
 import type { ChangelogEntry } from "@/types/changelog";
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // ── 1.13.0 ─────────────────────────────────────────────────────────────────
+  {
+    version: "1.13.0",
+    date: "2026-12-03",
+    kind: "new",
+    title: "Dismiss a team booking that was paid outside the system",
+    summary:
+      "On the Invoices page, each team booking awaiting an invoice now has a Dismiss button next to Raise invoice. Use it when the company paid some other way. Pick Paid by check, Paid in cash, or type your own reason, which is saved. A dismissed booking leaves the alert and will never be invoiced automatically. If you dismiss one by mistake, open the class and press Undo next to the reason.",
+    roles: ["manager", "super_admin"],
+    href: "/admin/invoices",
+  },
   // ── 1.12.0 ─────────────────────────────────────────────────────────────────
   {
     version: "1.12.0",

@@ -98,6 +98,7 @@ async function fetchUninvoicedTeamBookings(
     )
     .in("payment_mode", ["company", "company_per_signup"])
     .is("invoice_id", null)
+    .is("billing_dismissed_at", null)
     .lt("created_at", cutoff)
     .order("created_at", { ascending: true });
 
