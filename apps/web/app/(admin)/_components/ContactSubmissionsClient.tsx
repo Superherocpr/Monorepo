@@ -388,6 +388,7 @@ export default function ContactSubmissionsClient({
         setSubmissions((prev) =>
           prev.map((s) => (s.id === submissionId ? { ...s, replied: true } : s))
         );
+        router.refresh(); // update the sidebar Contact badge
       }
     } catch {
       // Non-fatal
@@ -423,6 +424,8 @@ export default function ContactSubmissionsClient({
         setSubmissions((prev) =>
           prev.map((s) => (s.id === submissionId ? { ...s, called: !newCalled } : s))
         );
+      } else {
+        router.refresh(); // update the sidebar Contact badge
       }
     } catch {
       setSubmissions((prev) =>
@@ -476,6 +479,7 @@ export default function ContactSubmissionsClient({
             : s
         )
       );
+      router.refresh(); // update the sidebar Contact badge
 
       try { localStorage.removeItem(`contact-draft-${submissionId}`); } catch {}
 

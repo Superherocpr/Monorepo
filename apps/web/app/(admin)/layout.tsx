@@ -17,6 +17,7 @@ import AdminTopBar from "./_components/AdminTopBar";
 import ViewAsBanner from "./_components/ViewAsBanner";
 import { isTeachingRole } from "@/lib/auth/view-as-constants";
 import { loadWhatsNewState } from "@/lib/whats-new";
+import { countUnansweredContacts } from "@/lib/contact-unanswered";
 
 /**
  * Wraps all /admin/* pages with auth guard, sidebar, and top bar.
@@ -64,9 +65,17 @@ export default async function AdminLayout({
   // own DB errors (e.g. migration 0079 not applied yet), so it cannot break the layout.
   const { unreadKeys } = await loadWhatsNewState(user.id, role);
 
+  // Unanswered Contact count for the sidebar badge; only staff who can open Contact see it.
+  const contactUnanswered =
+    role === "manager" || role === "super_admin" ? await countUnansweredContacts(admin) : 0;
+
   return (
     <AdminThemeScope>
-      <AdminSidebar role={role} whatsNewUnread={unreadKeys.length} />
+      <AdminSidebar
+        role={role}
+        whatsNewUnread={unreadKeys.length}
+        contactUnanswered={contactUnanswered}
+      />
       <div className="flex flex-col flex-1 min-w-0">
         <AdminTopBar
           firstName={profile.first_name}

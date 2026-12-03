@@ -23,6 +23,17 @@
 import type { ChangelogEntry } from "@/types/changelog";
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // ── 1.12.0 ─────────────────────────────────────────────────────────────────
+  {
+    version: "1.12.0",
+    date: "2026-12-03",
+    kind: "new",
+    title: "Unanswered contact messages show a badge",
+    summary:
+      "The Contact item in the menu now shows a red number for contact form messages that nobody has dealt with yet. A message stops counting as soon as you send a reply, mark it replied, or mark it called. On a phone, the menu button shows a red dot when there is anything unanswered or unread.",
+    roles: ["manager", "super_admin"],
+    href: "/admin/contact",
+  },
   // ── 1.11.0 ─────────────────────────────────────────────────────────────────
   {
     version: "1.11.0",
