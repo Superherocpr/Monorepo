@@ -59,7 +59,9 @@ export const GROUPS: GroupDef[] = [
         bullets: [
           { text: "Your daily rollcall code, open classes you can claim, today's classes, active promo codes, your classes with ungraded students, and your unpaid invoices", role: "instructorOnly" },
           { text: "Managers teach too: a My Teaching section at the top shows the same widgets an instructor sees, for the classes you teach yourself", role: "manager" },
-          { text: "Pending approvals, unanswered contact messages, today's classes across all instructors, recent bookings, and low stock alerts", role: "manager" },
+          { text: "Unanswered contact messages and pending approvals sit side by side at the very top, above everything else", role: "manager" },
+          { text: "Today's classes across all instructors, recent bookings, and low stock alerts", role: "manager" },
+          { text: "Super admins also see quick stats, recent activity, ungraded classes, and every unpaid (sent) invoice across all instructors. The daily rollcall code is not shown on this dashboard; open a class's QR page to see it", role: "super" },
         ],
       },
       {

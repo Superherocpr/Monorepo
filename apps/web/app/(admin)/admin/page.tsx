@@ -628,8 +628,6 @@ export default async function AdminDashboardPage() {
           invoiceRevenueThisMonth,
         }}
         recentActivity={activityItems}
-        dailyAccessCode={accessCode}
-        dailyAccessCodeGeneratedAt={accessCodeGeneratedAt}
         pendingGrades={superAdminPendingGrades}
         pendingInvoices={
           (rawPendingInvoicesForSuperAdmin ?? []) as unknown as PendingInvoice[]
