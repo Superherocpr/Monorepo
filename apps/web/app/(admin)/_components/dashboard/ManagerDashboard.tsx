@@ -61,6 +61,8 @@ export interface ManagerDashboardProps {
   teaching?: InstructorTeachingData;
   /** When true, suppresses the greeting h1: used when ManagerDashboard is embedded in SuperAdminDashboard. */
   hideGreeting?: boolean;
+  /** When true, suppresses the alert row: SuperAdminDashboard renders it at the top itself. */
+  hideAlerts?: boolean;
 }
 
 /** Badge colors per booking source. */
@@ -85,6 +87,59 @@ function formatShortDate(timestamp: string): string {
   });
 }
 
+/**
+ * Alert row: unanswered contact messages and pending class approvals, side by
+ * side. Rendered at the very top of the manager and super admin dashboards.
+ */
+export function DashboardAlertRow({
+  pendingApprovalsCount,
+  unansweredContactCount,
+}: Pick<ManagerDashboardProps, "pendingApprovalsCount" | "unansweredContactCount">) {
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Unanswered contact: hidden if zero */}
+      {unansweredContactCount > 0 && (
+        <Link
+          href="/admin/contact"
+          className="flex items-center justify-between bg-white border border-amber-300 rounded-lg p-5 hover:border-amber-400 transition-colors"
+        >
+          <div>
+            <p className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
+              Unanswered Contact
+            </p>
+            <p className="text-3xl font-bold text-gray-900 mt-1">
+              {unansweredContactCount}
+            </p>
+          </div>
+          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+            Awaiting reply
+          </span>
+        </Link>
+      )}
+
+      {/* Pending approvals: always shown */}
+      <Link
+        href="/admin/sessions/approvals"
+        className="flex items-center justify-between bg-white border border-gray-200 rounded-lg p-5 hover:border-gray-300 transition-colors"
+      >
+        <div>
+          <p className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
+            Pending Approvals
+          </p>
+          <p className="text-3xl font-bold text-gray-900 mt-1">
+            {pendingApprovalsCount}
+          </p>
+        </div>
+        {pendingApprovalsCount > 0 && (
+          <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+            Needs review
+          </span>
+        )}
+      </Link>
+    </div>
+  );
+}
+
 /** Role-specific dashboard for managers. All data is pre-fetched and passed as props. */
 export default function ManagerDashboard({
   firstName,
@@ -95,6 +150,7 @@ export default function ManagerDashboard({
   lowStockVariants,
   teaching,
   hideGreeting = false,
+  hideAlerts = false,
 }: ManagerDashboardProps) {
   return (
     <div className="space-y-6">
@@ -102,6 +158,13 @@ export default function ManagerDashboard({
         <h1 className="text-2xl font-bold text-gray-900">
           Good morning, {firstName}
         </h1>
+      )}
+
+      {!hideAlerts && (
+        <DashboardAlertRow
+          pendingApprovalsCount={pendingApprovalsCount}
+          unansweredContactCount={unansweredContactCount}
+        />
       )}
 
       {/* ── My Teaching: the same widgets an instructor's dashboard shows ── */}
@@ -119,49 +182,6 @@ export default function ManagerDashboard({
           <h2 className="pt-2 text-lg font-semibold text-gray-900">Operations</h2>
         </>
       )}
-
-      {/* ── Alert row: Pending Approvals + Contact ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Pending approvals: always shown */}
-        <Link
-          href="/admin/sessions/approvals"
-          className="flex items-center justify-between bg-white border border-gray-200 rounded-lg p-5 hover:border-gray-300 transition-colors"
-        >
-          <div>
-            <p className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
-              Pending Approvals
-            </p>
-            <p className="text-3xl font-bold text-gray-900 mt-1">
-              {pendingApprovalsCount}
-            </p>
-          </div>
-          {pendingApprovalsCount > 0 && (
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
-              Needs review
-            </span>
-          )}
-        </Link>
-
-        {/* Unanswered contact: hidden if zero */}
-        {unansweredContactCount > 0 && (
-          <Link
-            href="/admin/contact"
-            className="flex items-center justify-between bg-white border border-amber-300 rounded-lg p-5 hover:border-amber-400 transition-colors"
-          >
-            <div>
-              <p className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
-                Unanswered Contact
-              </p>
-              <p className="text-3xl font-bold text-gray-900 mt-1">
-                {unansweredContactCount}
-              </p>
-            </div>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
-              Awaiting reply
-            </span>
-          </Link>
-        )}
-      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* ── Widget: Today's Classes (all instructors) ── */}

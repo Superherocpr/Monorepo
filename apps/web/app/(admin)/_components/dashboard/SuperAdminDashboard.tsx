@@ -5,9 +5,9 @@
  */
 
 import ManagerDashboard, {
+  DashboardAlertRow,
   type ManagerDashboardProps,
 } from "./ManagerDashboard";
-import RollcallCodeWidget from "./RollcallCodeWidget";
 import PendingGradesWidget from "./PendingGradesWidget";
 import PendingInvoicesWidget from "./PendingInvoicesWidget";
 import type { PendingGradeSession } from "./PendingGradesWidget";
@@ -32,10 +32,6 @@ export interface ActivityItem {
 export interface SuperAdminDashboardProps extends ManagerDashboardProps {
   quickStats: QuickStats;
   recentActivity: ActivityItem[];
-  /** Daily rollcall code: super_admins are also instructors. */
-  dailyAccessCode: string | null;
-  /** ISO timestamp when the current rollcall code was generated. */
-  dailyAccessCodeGeneratedAt: string | null;
   /** Completed sessions with ungraded students for this super_admin as instructor. */
   pendingGrades: PendingGradeSession[];
   /** Sent-but-unpaid invoices for this super_admin as instructor. */
@@ -90,8 +86,6 @@ function formatCurrency(amount: number): string {
 export default function SuperAdminDashboard({
   quickStats,
   recentActivity,
-  dailyAccessCode,
-  dailyAccessCodeGeneratedAt,
   pendingGrades,
   pendingInvoices,
   ...managerProps
@@ -101,6 +95,12 @@ export default function SuperAdminDashboard({
       <h1 className="text-2xl font-bold text-gray-900">
         Good morning, {managerProps.firstName}
       </h1>
+
+      {/* ── Alert row: unanswered contacts + pending approvals ── */}
+      <DashboardAlertRow
+        pendingApprovalsCount={managerProps.pendingApprovalsCount}
+        unansweredContactCount={managerProps.unansweredContactCount}
+      />
 
       {/* ── Quick Stats Strip ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -141,9 +141,8 @@ export default function SuperAdminDashboard({
         </div>
       </div>
 
-      {/* ── Instructor widgets: rollcall code, pending grades, pending invoices ── */}
+      {/* ── Instructor widgets: pending grades, pending invoices ── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <RollcallCodeWidget initialCode={dailyAccessCode} initialGeneratedAt={dailyAccessCodeGeneratedAt} />
         <PendingGradesWidget sessions={pendingGrades} />
         <PendingInvoicesWidget invoices={pendingInvoices} />
       </div>
@@ -181,7 +180,7 @@ export default function SuperAdminDashboard({
       )}
 
       {/* ── Manager widgets (reused, greeting suppressed to avoid duplicate h1) ── */}
-      <ManagerDashboard {...managerProps} hideGreeting />
+      <ManagerDashboard {...managerProps} hideGreeting hideAlerts />
     </div>
   );
 }
