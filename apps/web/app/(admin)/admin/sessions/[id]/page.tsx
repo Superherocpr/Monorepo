@@ -8,6 +8,7 @@
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
+import { isInstructorFreeAddEnabled } from "@/lib/instructor-free-add";
 import SessionDetailClient, {
   type SessionDetailData,
   type ClassTypeOption,
@@ -236,6 +237,10 @@ export default async function SessionDetailPage({ params }: PageProps) {
     .order("first_name");
   const instructors: InstructorOption[] = (rawInstructors ?? []) as InstructorOption[];
 
+  // Whether instructors may add students without payment (Settings > General).
+  // Only decides whether the Add button is shown; the API checks it again.
+  const instructorFreeAddEnabled = await isInstructorFreeAddEnabled();
+
   return (
     <SessionDetailClient
       session={session}
@@ -245,6 +250,7 @@ export default async function SessionDetailPage({ params }: PageProps) {
       locations={locations}
       instructors={instructors}
       eligibleAddons={eligibleAddons}
+      instructorFreeAddEnabled={instructorFreeAddEnabled}
     />
   );
 }

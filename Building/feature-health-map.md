@@ -74,6 +74,7 @@ clone — so this file is the one that travels with the repo.
 | Add-ons | ✅ | — | — | ✅ | — | — | No e2e; revenue-affecting |
 | Merch & orders | ✅ | ○ cart UI | — | ✅ | — | — | No order ever completes in a test |
 | **Team bookings** (0055, 0067, 0068) | ✅✅ | — | ✅ | ✅ | ✅ | — | ✅ Closed 2026-09-05 — surfaced on the session and invoices pages, retry cron + email alert, root-cause PayPal bug fixed. 2026-09-06: third payment mode (bill the company per signup), the signup link auto-emails the contact, and the class can be edited (date/time/location/certification) at any time with attendees notified instead of a re-approval gate — see below |
+| **Instructor free add** (0083) | ✅✅✅ | — | — | ✅ | ✅✅ | — | Added 2026-12-03. Unit tests assert what did NOT happen: refused while the setting is off, refused on another instructor's class, refused without a reason, refused after the class ends, refused for a duplicate; the setting reader fails closed. Check #13 now excludes the stamped rows and new check #18 asserts every free add carries a reason. Migration 0083 is written but NOT applied to any environment. No e2e |
 | **Instructor charge-and-book** (0061) | ✅ | — | — | ✅ | ✅ | — | Shipped 2026-08-22. 35 unit tests (20 real-capture + 5 staging mock-mode, plus 10 for lib/mock-payments.ts's three-condition guard) on `/api/sessions/[id]/charge-and-book`, each asserting what did NOT happen on a failure (no booking on decline, refund when `book_spot` rejects). Backed by the `instructor_booking_missing_payment` invariant — see below. No e2e: same blank `NEXT_PUBLIC_PAYPAL_CLIENT_ID` blocker as the public checkout | 2026-10-07: managers can now use this same route from the modal ("Charge and add to class", their default; "Charge only" keeps the old independent capture). The route's existing manager tests cover it; invariant #13 still watches instructor-created bookings only, since a manager's free Add is legitimately unpaid
 
 ### Staging mock payments — a narrower fix for a bigger discovery
@@ -128,6 +129,26 @@ one. Instructors type in their own charge amount, so a $10 charge on a $75 class
 is valid data by design. The mitigation is an audit trail, not a check — the
 booking's `manual_booking_reason` records the charged amount alongside the
 session's list price whenever the two differ.
+
+#### 2026-12-03: instructor free add (migration 0083)
+
+A super admin can switch on "Let instructors add students without payment"
+(Settings > General; `system_settings.instructor_free_add_enabled`, off by
+default). `/api/customers/[id]/add-booking` then accepts an instructor for their
+OWN class with a typed reason. That route, not the hidden button, is the
+enforcement point: it re-reads the setting on every request and fails closed.
+
+This deliberately breaks the guarantee above for those bookings, so the invariant
+had to learn the difference. Free adds are stamped `bookings.instructor_free_add`
+and excluded from check #13; everything else an instructor creates still must
+carry a completed payment, so a charge-and-book that skips payment is still
+caught. New check #18 (`instructor_free_add_no_reason`, warning) asserts the
+audit trail: every free add carries its reason.
+
+Known gap, same shape as the underpricing gap above: the invariant cannot tell
+whether a free add happened while the setting was on, because the setting keeps
+no history, only who changed it last and when. The mitigation is the stamped
+reason on each booking plus the setting's "last changed by" line.
 
 ### Team bookings — was invisible, now covered
 

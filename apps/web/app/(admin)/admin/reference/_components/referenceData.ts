@@ -193,6 +193,10 @@ export const GROUPS: GroupDef[] = [
             text: "Add Student: take a card payment for your own class, typing in the amount you're charging; the student is added only when the charge goes through, and is never added if it declines",
             role: "instructorOnly",
           },
+          {
+            text: "Add Student: if a super admin has turned on Let instructors add students without payment, the Add button also appears on your own class. Type a reason first, such as that the student paid cash; it is saved on their booking",
+            role: "instructorOnly",
+          },
           "View all invoices linked to this session and their current status",
           { text: "On classes you teach yourself, managers get the full instructor toolset: grading, student verification, CCF scores, customer info, and invoices. On other instructors' classes those stay with that instructor and super admins", role: "manager" },
           "View roster upload history and any pending customer-submitted roster files",
@@ -610,6 +614,7 @@ export const GROUPS: GroupDef[] = [
           "Account tab: changing your email or password requires entering your current password first",
           "General tab, Appearance: choose a Light, Dark, or System theme for the admin area. It is saved on this device only and never changes the public website",
           "The sun/moon button in the top bar switches between light and dark without opening Settings. The check-in screen shown to students always stays light",
+          { text: "General tab, Instructor Permissions: turn Let instructors add students without payment on or off. It is off by default. When on, an instructor can add a student to their own class without charging a card, but must type a reason that is saved on the booking. When off, instructors can only add a student by charging their card. The page shows who last changed it and when", role: "super" },
           { text: "General tab: toggle public nav pages on/off: Classes, Schedule, Merch, Blog, About, Contact", role: "super" },
           { text: "Class Types tab: create, edit, delete, or deactivate class types; set name, description, duration, price, capacity, AHA certified flag (auto-set when a cert type is selected), linked certification type, and eligible add-ons", role: "super" },
           { text: "Class Types tab: renaming a class type changes the link the public class finder uses to recommend it. The finder falls back to the request form rather than breaking, but tell a developer after a rename so the course stays recommendable", role: "super" },

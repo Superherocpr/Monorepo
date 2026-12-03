@@ -16,6 +16,7 @@
 import { redirect } from "next/navigation";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { getSetting } from "@/lib/zoho";
+import { getInstructorFreeAddSetting } from "@/lib/instructor-free-add";
 import SettingsClient from "./_components/SettingsClient";
 import InstructorSettingsClient from "./_components/InstructorSettingsClient";
 import PayoutSettingsPanel from "./_components/PayoutSettingsPanel";
@@ -261,9 +262,10 @@ export default async function SettingsPage() {
     contact:  "nav_contact_enabled",
   };
 
-  const [legacySiteFlag, ...navFlags] =
+  const [legacySiteFlag, instructorFreeAdd, ...navFlags] =
     await Promise.all([
       getSetting("legacy_site_enabled"),
+      getInstructorFreeAddSetting(),
       ...NAV_PAGES.map((page) => getSetting(NAV_SETTING_KEY[page])),
     ]);
 
@@ -351,6 +353,7 @@ export default async function SettingsPage() {
       addons={addons}
       presetGrades={(presetGrades ?? []) as PresetGrade[]}
       legacySiteEnabled={legacySiteFlag === "true"}
+      instructorFreeAdd={instructorFreeAdd}
       initialNavVisibility={initialNavVisibility}
       isSuperAdmin
       payoutsSlot={
