@@ -23,9 +23,19 @@
 import type { ChangelogEntry } from "@/types/changelog";
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
-  // ── 1.13.0 ─────────────────────────────────────────────────────────────────
+  // ── 1.11.0 ─────────────────────────────────────────────────────────────────
   {
-    version: "1.13.0",
+    version: "1.11.0",
+    date: "2026-12-03",
+    kind: "improved",
+    title: "Dashboard puts contact messages and approvals first",
+    summary:
+      "Unanswered contact messages and pending approvals now sit side by side at the very top of the dashboard. The daily rollcall code card is gone from the super admin dashboard; open a class's QR page to see a code.",
+    roles: ["manager", "super_admin"],
+    href: "/admin",
+  },
+  {
+    version: "1.11.0",
     date: "2026-12-03",
     kind: "new",
     title: "Dismiss a team booking that was paid outside the system",
@@ -34,9 +44,8 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     roles: ["manager", "super_admin"],
     href: "/admin/invoices",
   },
-  // ── 1.12.0 ─────────────────────────────────────────────────────────────────
   {
-    version: "1.12.0",
+    version: "1.11.0",
     date: "2026-12-03",
     kind: "new",
     title: "Unanswered contact messages show a badge",
@@ -45,7 +54,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     roles: ["manager", "super_admin"],
     href: "/admin/contact",
   },
-  // ── 1.11.0 ─────────────────────────────────────────────────────────────────
   {
     version: "1.11.0",
     date: "2026-12-03",
