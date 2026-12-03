@@ -32,6 +32,8 @@ export interface NavItem {
   nested?: boolean;
   /** When true, the sidebar shows the viewer's unread What's New count beside the label. */
   showsUnreadCount?: boolean;
+  /** When true, the sidebar shows the count of unanswered contact messages beside the label. */
+  showsContactCount?: boolean;
 }
 
 /** A nav item as one role sees it, with the section header to draw above it (if any). */
@@ -103,6 +105,7 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/admin/contact",
     roles: ["manager", "super_admin"],
     section: "Operations",
+    showsContactCount: true,
   },
   {
     label: "Customer Requests",
