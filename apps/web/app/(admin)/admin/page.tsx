@@ -7,6 +7,7 @@
  * Fully server-rendered: no client components.
  */
 
+import { countUnansweredContacts } from "@/lib/contact-unanswered";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
@@ -389,7 +390,7 @@ export default async function AdminDashboardPage() {
       { count: pendingApprovalsCount },
       { data: rawTodaySessions },
       { data: rawRecentBookings },
-      { count: unansweredContactCount },
+      unansweredContactCount,
       { data: rawLowStockVariants },
     ] = await Promise.all([
       admin
@@ -424,10 +425,8 @@ export default async function AdminDashboardPage() {
         .order("created_at", { ascending: false })
         .limit(5),
 
-      admin
-        .from("contact_submissions")
-        .select("id", { count: "exact", head: true })
-        .eq("replied", false),
+      // Same definition as the sidebar badge: not replied to and not marked called
+      countUnansweredContacts(admin),
 
       // Product variants at or below their product's low_stock_threshold
       admin
@@ -497,7 +496,7 @@ export default async function AdminDashboardPage() {
       pendingApprovalsCount: pendingApprovalsCount ?? 0,
       todaySessions,
       recentBookings,
-      unansweredContactCount: unansweredContactCount ?? 0,
+      unansweredContactCount,
       lowStockVariants,
     };
 
@@ -629,8 +628,6 @@ export default async function AdminDashboardPage() {
           invoiceRevenueThisMonth,
         }}
         recentActivity={activityItems}
-        dailyAccessCode={accessCode}
-        dailyAccessCodeGeneratedAt={accessCodeGeneratedAt}
         pendingGrades={superAdminPendingGrades}
         pendingInvoices={
           (rawPendingInvoicesForSuperAdmin ?? []) as unknown as PendingInvoice[]

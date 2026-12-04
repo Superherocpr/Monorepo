@@ -23,6 +23,46 @@
 import type { ChangelogEntry } from "@/types/changelog";
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // ── 1.11.0 ─────────────────────────────────────────────────────────────────
+  {
+    version: "1.11.0",
+    date: "2026-12-03",
+    kind: "improved",
+    title: "Dashboard puts contact messages and approvals first",
+    summary:
+      "Unanswered contact messages and pending approvals now sit side by side at the very top of the dashboard. The daily rollcall code card is gone from the super admin dashboard; open a class's QR page to see a code.",
+    roles: ["manager", "super_admin"],
+    href: "/admin",
+  },
+  {
+    version: "1.11.0",
+    date: "2026-12-03",
+    kind: "new",
+    title: "Dismiss a team booking that was paid outside the system",
+    summary:
+      "On the Invoices page, each team booking awaiting an invoice now has a Dismiss button next to Raise invoice. Use it when the company paid some other way. Pick Paid by check, Paid in cash, or type your own reason, which is saved. A dismissed booking leaves the alert and will never be invoiced automatically. If you dismiss one by mistake, open the class and press Undo next to the reason.",
+    roles: ["manager", "super_admin"],
+    href: "/admin/invoices",
+  },
+  {
+    version: "1.11.0",
+    date: "2026-12-03",
+    kind: "new",
+    title: "Unanswered contact messages show a badge",
+    summary:
+      "The Contact item in the menu now shows a red number for contact form messages that nobody has dealt with yet. A message stops counting as soon as you send a reply, mark it replied, or mark it called. On a phone, the menu button shows a red dot when there is anything unanswered or unread.",
+    roles: ["manager", "super_admin"],
+    href: "/admin/contact",
+  },
+  {
+    version: "1.11.0",
+    date: "2026-12-03",
+    kind: "new",
+    title: "Let instructors add students without payment",
+    summary:
+      "Super admins can now turn on Let instructors add students without payment under Settings, General, Instructor Permissions. It is off by default. When it is on, an instructor sees an Add button next to each customer on their own class, with no card charge. They must type a reason first, such as that the student paid cash, and it is saved on the booking. When it is off, instructors can still add a student by charging their card. Managers and super admins are not affected, and adding the same student to a class twice is now refused.",
+    href: "/admin/settings",
+  },
   // ── 1.10.0 ─────────────────────────────────────────────────────────────────
   {
     version: "1.10.0",

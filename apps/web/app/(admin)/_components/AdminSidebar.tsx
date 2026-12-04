@@ -18,6 +18,8 @@ interface AdminSidebarProps {
   role: UserRole;
   /** How many What's New entries the viewer has not read yet; 0 hides the badge. */
   whatsNewUnread: number;
+  /** Contact messages nobody has replied to or called; 0 hides the badge. Managers and super admins only. */
+  contactUnanswered: number;
 }
 
 /**
@@ -42,7 +44,11 @@ function hrefMatches(
 }
 
 /** Role-aware navigation sidebar for the admin area. */
-export default function AdminSidebar({ role, whatsNewUnread }: AdminSidebarProps) {
+export default function AdminSidebar({
+  role,
+  whatsNewUnread,
+  contactUnanswered,
+}: AdminSidebarProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -108,6 +114,14 @@ export default function AdminSidebar({ role, whatsNewUnread }: AdminSidebarProps
                     {whatsNewUnread}
                   </span>
                 )}
+                {item.showsContactCount && contactUnanswered > 0 && (
+                  <span
+                    className="ml-auto min-w-5 px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none text-center"
+                    aria-label={`${contactUnanswered} unanswered`}
+                  >
+                    {contactUnanswered > 99 ? "99+" : contactUnanswered}
+                  </span>
+                )}
               </Link>
             </li>
           );
@@ -128,11 +142,11 @@ export default function AdminSidebar({ role, whatsNewUnread }: AdminSidebarProps
         <span className="block w-5 h-0.5 bg-gray-700 mb-1" />
         <span className="block w-5 h-0.5 bg-gray-700 mb-1" />
         <span className="block w-5 h-0.5 bg-gray-700" />
-        {/* Unread What's New marker, so mobile users notice it without opening the drawer */}
-        {whatsNewUnread > 0 && (
+        {/* Unread What's New / unanswered Contact marker, so mobile users notice it without opening the drawer */}
+        {(whatsNewUnread > 0 || contactUnanswered > 0) && (
           <span
             className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full bg-red-600"
-            aria-label="Unread What's New entries"
+            aria-label="Unread What's New entries or unanswered contact messages"
           />
         )}
       </button>

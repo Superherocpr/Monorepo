@@ -17,9 +17,11 @@ import { useRouter } from "next/navigation";
 import ClassTypePanel from "./ClassTypePanel";
 import ClassTypeImportPanel from "./ClassTypeImportPanel";
 import AddonPanel from "./AddonPanel";
+import InstructorFreeAddToggle from "./InstructorFreeAddToggle";
 import WalkthroughsPanel from "@/components/tours/WalkthroughsPanel";
 import { ADMIN_THEME_PREFERENCES } from "@/lib/admin-theme";
 import { useAdminTheme } from "@/lib/admin-theme-store";
+import type { InstructorFreeAddSetting } from "@/lib/instructor-free-add";
 import type { ClassType, CertTypeOption, PresetGrade, Addon } from "../page";
 
 /** Nav page keys that correspond to toggleable public routes. */
@@ -46,6 +48,8 @@ interface SettingsClientProps {
   presetGrades: PresetGrade[];
   /** Initial value of the legacy_site_enabled system_settings flag. */
   legacySiteEnabled: boolean;
+  /** The instructor free-add setting and its last change: shown only to super admins. */
+  instructorFreeAdd: InstructorFreeAddSetting;
   /** Whether the current user is a super_admin: gates the Legacy Site section. */
   isSuperAdmin: boolean;
   /** Initial nav visibility flags: which public nav pages are currently enabled. */
@@ -125,6 +129,7 @@ const SettingsClient: React.FC<SettingsClientProps> = ({
   addons: initialAddons,
   presetGrades: initialPresetGrades,
   legacySiteEnabled: initialLegacySiteEnabled,
+  instructorFreeAdd,
   isSuperAdmin,
   initialNavVisibility,
   enrollwareSlot,
@@ -730,6 +735,13 @@ const SettingsClient: React.FC<SettingsClientProps> = ({
           </div>
         </div>
       </section>}
+
+      {/* ── Section: Instructor Permissions: super_admin only ───────────── */}
+      {isSuperAdmin && (
+        <div className={tabClass("general")}>
+          <InstructorFreeAddToggle initial={instructorFreeAdd} />
+        </div>
+      )}
 
       {/* ── Section 1: Appearance ─────────────────────────────────────────── */}
       <section aria-labelledby="section-appearance" className={tabClass("general")}>
