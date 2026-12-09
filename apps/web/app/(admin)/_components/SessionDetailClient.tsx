@@ -294,6 +294,13 @@ interface Props {
   eligibleAddons: AddonOption[];
   /** Whether a super admin has let instructors add students without payment (Settings > General). */
   instructorFreeAddEnabled: boolean;
+  /**
+   * Whether this person may claim this cancelled, unassigned class: it has students
+   * and they are qualified for its class type (computed server-side, lib/open-opportunities.ts).
+   */
+  canClaimOpenClass: boolean;
+  /** Whether this person is qualified to accept this unassigned customer-class-request (class type tag). */
+  canAcceptTeach: boolean;
 }
 
 // ─── Badge helper functions ───────────────────────────────────────────────────
@@ -439,6 +446,8 @@ export default function SessionDetailClient({
   instructors,
   eligibleAddons,
   instructorFreeAddEnabled,
+  canClaimOpenClass,
+  canAcceptTeach,
 }: Props) {
   const router = useRouter();
 
@@ -1743,8 +1752,11 @@ export default function SessionDetailClient({
     }
   }
 
-  // Whether this session was cancelled and is open for any instructor to claim
-  const isOpenOpportunity = session.status === "cancelled" && session.instructor_id === null;
+  // Whether this session was cancelled and this person may claim it: it must be
+  // cancelled and unassigned, have students, and match their teaching tags. An
+  // empty cancelled class is just cancelled, so it shows no banner.
+  const isOpenOpportunity =
+    session.status === "cancelled" && session.instructor_id === null && canClaimOpenClass;
 
   // ── Start Class ───────────────────────────────────────────────────────────
 
@@ -2461,7 +2473,7 @@ export default function SessionDetailClient({
       )}
 
       {/* ── Accept to Teach banner (customer-requested sessions only) ── */}
-      {isCustomerRequested && needsInstructor && (
+      {isCustomerRequested && needsInstructor && canAcceptTeach && (
         <div className="bg-amber-50 border-2 border-amber-400 rounded-xl p-5">
           <div className="flex items-start gap-4">
             <div className="flex-1">

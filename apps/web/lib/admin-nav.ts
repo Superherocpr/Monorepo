@@ -185,6 +185,12 @@ export const NAV_ITEMS: NavItem[] = [
     sectionByRole: FLAT_FOR_PLAIN_ROLES,
   },
   { label: "Staff", href: "/admin/staff", roles: ["super_admin"], section: "Team" },
+  {
+    label: "Teaching Tags",
+    href: "/admin/teaching-tags",
+    roles: ["manager", "super_admin"],
+    section: "Team",
+  },
 
   // ── Payroll (instructors only) ─────────────────────────────────────────────
   // Managers and super admins have Payout Settings under My Teaching; instructors

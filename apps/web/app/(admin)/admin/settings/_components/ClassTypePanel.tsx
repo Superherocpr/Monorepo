@@ -11,6 +11,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import type { ClassType, CertTypeOption, Addon } from "../page";
+import { TEACHING_TAGS, TEACHING_TAG_LABELS, type TeachingTag } from "@/lib/teaching-tags";
 
 interface ClassTypePanelProps {
   open: boolean;
@@ -60,6 +61,7 @@ const ClassTypePanel: React.FC<ClassTypePanelProps> = ({
   const [price, setPrice] = useState("");
   const [active, setActive] = useState(true);
   const [isAha, setIsAha] = useState(false);
+  const [requiredTag, setRequiredTag] = useState<TeachingTag>("bls");
   // UUID of the linked cert type, or empty string for none
   const [certTypeId, setCertTypeId] = useState("");
   // IDs of add-ons eligible for this class type
@@ -88,6 +90,7 @@ const ClassTypePanel: React.FC<ClassTypePanelProps> = ({
       setPrice(classType ? String(classType.price) : "");
       setActive(classType ? classType.active : true);
       setIsAha(classType ? classType.is_aha : false);
+      setRequiredTag(classType ? classType.required_tag : "bls");
       setCertTypeId(classType?.cert_type_id ?? "");
       setAddonIds(classType ? classType.addon_ids : []);
     }
@@ -171,6 +174,7 @@ const ClassTypePanel: React.FC<ClassTypePanelProps> = ({
       price: parsedPrice,
       active,
       is_aha: isAha,
+      required_tag: requiredTag,
       // Send null when no cert type selected so the DB column is explicitly cleared
       cert_type_id: certTypeId || null,
       addon_ids: addonIds,
@@ -397,6 +401,32 @@ const ClassTypePanel: React.FC<ClassTypePanelProps> = ({
                   }`}
                 />
               </button>
+            </div>
+
+            {/* Required qualification: who may be offered, and may claim, this class */}
+            <div>
+              <label
+                htmlFor="ct-required-tag"
+                className="block text-sm font-semibold text-gray-700 mb-1"
+              >
+                Instructor qualification
+              </label>
+              <select
+                id="ct-required-tag"
+                value={requiredTag}
+                onChange={(e) => setRequiredTag(e.target.value as TeachingTag)}
+                className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+              >
+                {TEACHING_TAGS.map((tag) => (
+                  <option key={tag} value={tag}>
+                    {TEACHING_TAG_LABELS[tag]}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-gray-500 mt-1">
+                Open classes of this type (cancelled or customer requested) are only offered to
+                instructors with this qualification. ACLS instructors can also teach BLS classes.
+              </p>
             </div>
 
             {/* Linked cert type */}

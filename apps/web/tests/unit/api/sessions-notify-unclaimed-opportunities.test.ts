@@ -4,8 +4,9 @@
  *
  * Tests cron-secret gating, the Eastern-hour self-gate (the cron fires 12x/day
  * to cover both EST and EDT, so the route must no-op the other 6), the empty
- * case, and that found sessions produce a digest email and get marked
- * escalated (idempotency marker written).
+ * case, that found sessions produce a digest email and get marked escalated
+ * (idempotency marker written), and that "has students" follows the shared rule
+ * in lib/session-students.ts (an active booking OR an unpaid group invoice).
  *
  * External dependencies are mocked:
  *   @/lib/supabase/server — prevents Next.js cookies() runtime requirement
@@ -42,6 +43,7 @@ function chain(result: { data: unknown; error: unknown }) {
   c.eq = vi.fn(self);
   c.is = vi.fn(self);
   c.lte = vi.fn(self);
+  c.gt = vi.fn(self);
   c.in = vi.fn(self);
   c.then = (resolve: (v: typeof result) => unknown) => Promise.resolve(result).then(resolve);
   return c;
@@ -147,6 +149,7 @@ describe("POST /api/sessions/notify-unclaimed-opportunities", () => {
     const mockFrom = mockFromSequence([
       chain({ data: [UNCLAIMED_SESSION], error: null }), // query unclaimed
       chain({ data: [{ session_id: UNCLAIMED_SESSION.id }], error: null }), // active bookings
+      chain({ data: [], error: null }), // unpaid group invoices
       chain({ data: [{ email: "admin@superherocpr.com" }], error: null }), // super_admins
       chain({ data: null, error: null }), // mark escalated
     ]);
@@ -156,8 +159,8 @@ describe("POST /api/sessions/notify-unclaimed-opportunities", () => {
     const json = await res.json();
     expect(json.data.notified).toBe(1);
 
-    // Fourth call is the escalation-marking update
-    const updateChain = mockFrom.mock.results[3].value as { update: ReturnType<typeof vi.fn> };
+    // Fifth call is the escalation-marking update
+    const updateChain = mockFrom.mock.results[4].value as { update: ReturnType<typeof vi.fn> };
     expect(updateChain.update).toHaveBeenCalledWith(
       expect.objectContaining({ unclaimed_escalation_sent_at: expect.any(String) })
     );
@@ -186,7 +189,8 @@ describe("POST /api/sessions/notify-unclaimed-opportunities", () => {
   test("does not escalate a cancelled session with no active bookings", async () => {
     const mockFrom = mockFromSequence([
       chain({ data: [UNCLAIMED_SESSION], error: null }), // query unclaimed
-      chain({ data: [], error: null }), // no active bookings — class is empty
+      chain({ data: [], error: null }), // no active bookings
+      chain({ data: [], error: null }), // no unpaid group invoices — class is empty
     ]);
 
     const res = await POST(cronRequest());
@@ -200,6 +204,33 @@ describe("POST /api/sessions/notify-unclaimed-opportunities", () => {
     const updateCalls = mockFrom.mock.calls.filter((c) => c[0] === "class_sessions").length;
     // Only the initial select query against class_sessions ran; no update call.
     expect(updateCalls).toBe(1);
+  });
+
+  test("escalates a session held only by an unpaid group invoice (no booking rows yet)", async () => {
+    mockFromSequence([
+      chain({ data: [UNCLAIMED_SESSION], error: null }), // query unclaimed
+      chain({ data: [], error: null }), // no booking rows: the invoice is unpaid
+      chain({ data: [{ class_session_id: UNCLAIMED_SESSION.id }], error: null }), // unpaid group invoice
+      chain({ data: [{ email: "admin@superherocpr.com" }], error: null }), // super_admins
+      chain({ data: null, error: null }), // mark escalated
+    ]);
+
+    const res = await POST(cronRequest());
+    const json = await res.json();
+    expect(json.data.notified).toBe(1);
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+  });
+
+  test("returns 500 and sends no digest when the invoice lookup fails", async () => {
+    mockFromSequence([
+      chain({ data: [UNCLAIMED_SESSION], error: null }), // query unclaimed
+      chain({ data: [], error: null }), // bookings fine
+      chain({ data: null, error: { message: "DB error" } }), // invoices fail
+    ]);
+
+    const res = await POST(cronRequest());
+    expect(res.status).toBe(500);
+    expect(sendEmailMock).not.toHaveBeenCalled();
   });
 
   test("returns 500 and sends no digest when the booking-count query fails", async () => {

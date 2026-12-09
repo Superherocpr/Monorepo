@@ -30,6 +30,7 @@ import type { PayoutTrigger, PayoutSchedule } from "@/app/api/settings/payouts/r
 import { getPayoutHistory, getUpcomingPayoutsData } from "@/lib/payout-dashboard";
 import type { PayoutHistoryBatch, UpcomingPayoutsData } from "@/types/payouts";
 import { isTeachingRole } from "@/lib/auth/view-as-constants";
+import { requiredTagOf, type TeachingTag } from "@/lib/teaching-tags";
 
 export const metadata = { title: "Settings" };
 
@@ -46,6 +47,8 @@ export interface ClassType {
   cert_type_id: string | null;
   /** True when this class is an AHA-certified course. */
   is_aha: boolean;
+  /** The teaching tag an instructor needs to teach this class ('bls' or 'acls'). */
+  required_tag: TeachingTag;
   /** IDs of addons currently assigned to this class type via addon_class_types. */
   addon_ids: string[];
 }
@@ -201,7 +204,7 @@ export default async function SettingsPage() {
     await Promise.all([
       admin
         .from("class_types")
-        .select("id, name, description, duration_minutes, max_capacity, price, active, cert_type_id, is_aha")
+        .select("id, name, description, duration_minutes, max_capacity, price, active, cert_type_id, is_aha, required_tag")
         .order("name"),
       // Cert types used to populate the linked cert dropdown in the class type add/edit panel.
       // Fetched separately from the certifications page so settings page is self-contained.
@@ -247,6 +250,7 @@ export default async function SettingsPage() {
     active: ct.active,
     cert_type_id: ct.cert_type_id,
     is_aha: ct.is_aha ?? false,
+    required_tag: requiredTagOf(ct.required_tag),
     addon_ids: addonIdsByClassType.get(ct.id) ?? [],
   }));
 

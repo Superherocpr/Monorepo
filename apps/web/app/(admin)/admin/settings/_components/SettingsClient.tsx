@@ -949,6 +949,11 @@ const SettingsClient: React.FC<SettingsClientProps> = ({
                             AHA
                           </span>
                         )}
+                        {ct.required_tag === "acls" && (
+                          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+                            ACLS instructors
+                          </span>
+                        )}
                         {ct.active ? (
                           <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-700">
                             Active

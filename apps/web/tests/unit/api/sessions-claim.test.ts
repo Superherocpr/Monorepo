@@ -2,12 +2,15 @@
  * Unit tests for POST /api/sessions/[id]/claim (app/api/sessions/[id]/claim/route.ts)
  *
  * Tests the atomic first-come-first-serve claim, including the race-condition
- * path where a second concurrent request loses.
+ * path where a second concurrent request loses, plus the two server-side guards:
+ * the class must have students (an empty cancelled class is not an opportunity)
+ * and the claimer must be qualified for the class type (ACLS classes need an
+ * ACLS tag; super admins always qualify).
  *
  * External dependencies are mocked:
  *   @/lib/supabase/server     — prevents Next.js cookies() runtime requirement
  *   @/lib/auth/effective-role — session auth resolution
- *   resend                    — prevents real email sends
+ *   @/lib/send-email          — prevents real email sends
  */
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import { POST } from "@/app/api/sessions/[id]/claim/route";
@@ -39,24 +42,59 @@ const CLAIMING_INSTRUCTOR_ID = "44444444-4444-4444-4444-444444444444";
 const SESSION_ID = "33333333-3333-3333-3333-333333333333";
 const LOCATION_ID = "55555555-5555-5555-5555-555555555555";
 
-function chain(result: { data: unknown; error: unknown }) {
-  const c: Record<string, unknown> = {};
-  const self = () => c;
-  c.select = vi.fn(self);
-  c.update = vi.fn(self);
-  c.eq = vi.fn(self);
-  c.is = vi.fn(self);
-  c.in = vi.fn(self);
-  c.single = vi.fn(() => Promise.resolve(result));
-  c.then = (resolve: (v: typeof result) => unknown) => Promise.resolve(result).then(resolve);
-  return c;
+interface Result {
+  data: unknown;
+  error: unknown;
 }
 
-function makeRequest(locationId: string | undefined = LOCATION_ID): Request {
+/** What a table returns: `single` for .single() reads, `list` for plain reads, `afterUpdate` once .update() was called. */
+interface TableConfig {
+  single?: Result;
+  list?: Result;
+  afterUpdate?: Result;
+}
+
+/**
+ * Table-aware fake admin client. Keyed by table rather than call order so the
+ * route can reorder its queries without breaking the tests. `update` is tracked
+ * so a test can prove a rejected claim never touched the session.
+ */
+function mockTables(tables: Record<string, TableConfig>) {
+  const updateSpy = vi.fn();
+  const from = vi.fn((table: string) => {
+    const cfg = tables[table] ?? {};
+    let updated = false;
+    const c: Record<string, unknown> = {};
+    const self = () => c;
+    c.select = vi.fn(self);
+    c.eq = vi.fn(self);
+    c.is = vi.fn(self);
+    c.in = vi.fn(self);
+    c.gt = vi.fn(self);
+    c.update = vi.fn((...args: unknown[]) => {
+      updated = true;
+      updateSpy(table, ...args);
+      return c;
+    });
+    c.single = vi.fn(() =>
+      Promise.resolve(
+        updated && cfg.afterUpdate ? cfg.afterUpdate : (cfg.single ?? { data: null, error: null })
+      )
+    );
+    c.then = (resolve: (v: Result) => unknown) =>
+      Promise.resolve(cfg.list ?? { data: [], error: null }).then(resolve);
+    return c;
+  });
+  (createAdminClient as ReturnType<typeof vi.fn>).mockResolvedValue({ from });
+  return { from, updateSpy };
+}
+
+/** Builds the claim request. Pass `null` to omit location_id entirely (undefined would hit the default). */
+function makeRequest(locationId: string | null = LOCATION_ID): Request {
   return new Request(`https://superherocpr.com/api/sessions/${SESSION_ID}/claim`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(locationId === undefined ? {} : { location_id: locationId }),
+    body: JSON.stringify(locationId === null ? {} : { location_id: locationId }),
   });
 }
 
@@ -64,22 +102,14 @@ function params() {
   return { params: Promise.resolve({ id: SESSION_ID }) };
 }
 
-function mockActor() {
+function mockActor(role: "instructor" | "manager" | "super_admin" = "instructor") {
   (requireApiRole as ReturnType<typeof vi.fn>).mockResolvedValue({
     actor: {
       user: { id: CLAIMING_INSTRUCTOR_ID },
       profile: { first_name: "Jamie", last_name: "Claimer" },
-      effectiveRole: "instructor",
+      effectiveRole: role,
     },
   });
-}
-
-function mockFromSequence(chains: ReturnType<typeof chain>[]) {
-  const mockFrom = vi.fn();
-  chains.forEach((c) => mockFrom.mockReturnValueOnce(c));
-  mockFrom.mockReturnValue(chain({ data: [], error: null }));
-  (createAdminClient as ReturnType<typeof vi.fn>).mockResolvedValue({ from: mockFrom });
-  return mockFrom;
 }
 
 const LOCATION = { id: LOCATION_ID, name: "Downtown", city: "Tampa", state: "FL" };
@@ -88,8 +118,39 @@ const OPEN_SESSION = {
   instructor_id: null,
   status: "cancelled",
   starts_at: new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString(),
-  class_types: { name: "BLS Provider" },
+  class_types: { name: "BLS Provider", required_tag: "bls" },
 };
+const OPEN_ACLS_SESSION = {
+  ...OPEN_SESSION,
+  class_types: { name: "ACLS Renewals", required_tag: "acls" },
+};
+
+/** One enrolled student; the row doubles as the "has students" booking row. */
+const ENROLLED = [
+  {
+    session_id: SESSION_ID,
+    profiles: { first_name: "Dana", email: "dana@example.com" },
+  },
+];
+
+const CLAIMED_OK: Result = {
+  data: { id: SESSION_ID, instructor_id: CLAIMING_INSTRUCTOR_ID },
+  error: null,
+};
+
+/** The happy-path table set, overridable per test. */
+function openClassTables(overrides: Record<string, TableConfig> = {}): Record<string, TableConfig> {
+  return {
+    locations: { single: { data: LOCATION, error: null } },
+    class_sessions: { single: { data: OPEN_SESSION, error: null }, afterUpdate: CLAIMED_OK },
+    bookings: { list: { data: ENROLLED, error: null } },
+    profiles: {
+      single: { data: { phone: "555-1234" }, error: null },
+      list: { data: [{ email: "admin@example.com" }], error: null },
+    },
+    ...overrides,
+  };
+}
 
 describe("POST /api/sessions/[id]/claim", () => {
   beforeEach(() => {
@@ -98,15 +159,7 @@ describe("POST /api/sessions/[id]/claim", () => {
   });
 
   test("successfully claims an open session", async () => {
-    mockFromSequence([
-      chain({ data: LOCATION, error: null }), // fetch location
-      chain({ data: OPEN_SESSION, error: null }), // fetch session
-      chain({
-        data: { id: SESSION_ID, instructor_id: CLAIMING_INSTRUCTOR_ID },
-        error: null,
-      }), // atomic update succeeds
-      chain({ data: { phone: "555-1234" }, error: null }), // claiming profile phone
-    ]);
+    mockTables(openClassTables());
 
     const res = await POST(makeRequest(), params());
     expect(res.status).toBe(200);
@@ -115,23 +168,19 @@ describe("POST /api/sessions/[id]/claim", () => {
   });
 
   test("notifies every enrolled student and the admins when a class is claimed", async () => {
-    mockFromSequence([
-      chain({ data: LOCATION, error: null }), // fetch location
-      chain({ data: OPEN_SESSION, error: null }), // fetch session
-      chain({
-        data: { id: SESSION_ID, instructor_id: CLAIMING_INSTRUCTOR_ID },
-        error: null,
-      }), // atomic update succeeds
-      chain({ data: { phone: "555-1234" }, error: null }), // claiming profile phone
-      chain({
-        data: [
-          { profiles: { first_name: "Dana", email: "dana@example.com" } },
-          { profiles: { first_name: "Fox", email: "fox@example.com" } },
-        ],
-        error: null,
-      }), // enrolled students
-      chain({ data: [{ email: "admin@example.com" }], error: null }), // admins
-    ]);
+    mockTables(
+      openClassTables({
+        bookings: {
+          list: {
+            data: [
+              { session_id: SESSION_ID, profiles: { first_name: "Dana", email: "dana@example.com" } },
+              { session_id: SESSION_ID, profiles: { first_name: "Fox", email: "fox@example.com" } },
+            ],
+            error: null,
+          },
+        },
+      })
+    );
 
     await POST(makeRequest(), params());
 
@@ -154,11 +203,14 @@ describe("POST /api/sessions/[id]/claim", () => {
   });
 
   test("sends nothing when the claim loses the race", async () => {
-    mockFromSequence([
-      chain({ data: LOCATION, error: null }),
-      chain({ data: OPEN_SESSION, error: null }),
-      chain({ data: null, error: null }), // atomic update matched no row
-    ]);
+    mockTables(
+      openClassTables({
+        class_sessions: {
+          single: { data: OPEN_SESSION, error: null },
+          afterUpdate: { data: null, error: null }, // atomic update matched no row
+        },
+      })
+    );
 
     await POST(makeRequest(), params());
 
@@ -167,12 +219,15 @@ describe("POST /api/sessions/[id]/claim", () => {
   });
 
   test("returns 409 when a concurrent request already claimed the session", async () => {
-    mockFromSequence([
-      chain({ data: LOCATION, error: null }),
-      chain({ data: OPEN_SESSION, error: null }),
-      // Atomic update's WHERE instructor_id IS NULL matched nothing — .single() errors
-      chain({ data: null, error: { message: "no rows" } }),
-    ]);
+    mockTables(
+      openClassTables({
+        class_sessions: {
+          single: { data: OPEN_SESSION, error: null },
+          // Atomic update's WHERE instructor_id IS NULL matched nothing — .single() errors
+          afterUpdate: { data: null, error: { message: "no rows" } },
+        },
+      })
+    );
 
     const res = await POST(makeRequest(), params());
     expect(res.status).toBe(409);
@@ -181,40 +236,136 @@ describe("POST /api/sessions/[id]/claim", () => {
   });
 
   test("returns 400 when location_id is missing", async () => {
-    const res = await POST(makeRequest(undefined), params());
+    const res = await POST(makeRequest(null), params());
     expect(res.status).toBe(400);
   });
 
   test("returns 400 when the location doesn't exist", async () => {
-    mockFromSequence([chain({ data: null, error: null })]);
+    mockTables(openClassTables({ locations: { single: { data: null, error: null } } }));
     const res = await POST(makeRequest(), params());
     expect(res.status).toBe(400);
   });
 
   test("returns 404 when the session doesn't exist", async () => {
-    mockFromSequence([
-      chain({ data: LOCATION, error: null }),
-      chain({ data: null, error: null }),
-    ]);
+    mockTables(openClassTables({ class_sessions: { single: { data: null, error: null } } }));
     const res = await POST(makeRequest(), params());
     expect(res.status).toBe(404);
   });
 
   test("returns 400 when the session isn't cancelled", async () => {
-    mockFromSequence([
-      chain({ data: LOCATION, error: null }),
-      chain({ data: { ...OPEN_SESSION, status: "scheduled" }, error: null }),
-    ]);
+    mockTables(
+      openClassTables({
+        class_sessions: {
+          single: { data: { ...OPEN_SESSION, status: "scheduled" }, error: null },
+        },
+      })
+    );
     const res = await POST(makeRequest(), params());
     expect(res.status).toBe(400);
   });
 
   test("returns 409 when the pre-check finds the session already claimed", async () => {
-    mockFromSequence([
-      chain({ data: LOCATION, error: null }),
-      chain({ data: { ...OPEN_SESSION, instructor_id: "someone-else" }, error: null }),
-    ]);
+    mockTables(
+      openClassTables({
+        class_sessions: {
+          single: { data: { ...OPEN_SESSION, instructor_id: "someone-else" }, error: null },
+        },
+      })
+    );
     const res = await POST(makeRequest(), params());
     expect(res.status).toBe(409);
+  });
+
+  describe("only classes with students can be claimed", () => {
+    test("an empty cancelled class is rejected and never touched", async () => {
+      const { updateSpy } = mockTables(
+        openClassTables({ bookings: { list: { data: [], error: null } } })
+      );
+
+      const res = await POST(makeRequest(), params());
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/not open for claiming/i);
+      expect(updateSpy).not.toHaveBeenCalled();
+    });
+
+    test("a class held only by an unpaid group invoice can be claimed", async () => {
+      mockTables(
+        openClassTables({
+          bookings: { list: { data: [], error: null } },
+          invoices: { list: { data: [{ class_session_id: SESSION_ID }], error: null } },
+        })
+      );
+
+      const res = await POST(makeRequest(), params());
+      expect(res.status).toBe(200);
+    });
+
+    test("a failed students check blocks the claim instead of guessing", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const { updateSpy } = mockTables(
+        openClassTables({ bookings: { list: { data: null, error: { message: "boom" } } } })
+      );
+
+      const res = await POST(makeRequest(), params());
+      expect(res.status).toBe(500);
+      expect(updateSpy).not.toHaveBeenCalled();
+      errorSpy.mockRestore();
+    });
+  });
+
+  describe("only qualified staff can claim", () => {
+    const aclsTables = (tags: unknown[] = []) =>
+      openClassTables({
+        class_sessions: {
+          single: { data: OPEN_ACLS_SESSION, error: null },
+          afterUpdate: CLAIMED_OK,
+        },
+        instructor_teaching_tags: { list: { data: tags, error: null } },
+      });
+
+    test("a BLS-only instructor cannot claim an ACLS class", async () => {
+      const { updateSpy } = mockTables(aclsTables());
+
+      const res = await POST(makeRequest(), params());
+      expect(res.status).toBe(403);
+      expect((await res.json()).error).toMatch(/ACLS class/);
+      expect(updateSpy).not.toHaveBeenCalled();
+    });
+
+    test("an ACLS instructor can claim an ACLS class", async () => {
+      mockTables(aclsTables([{ profile_id: CLAIMING_INSTRUCTOR_ID, tag: "acls" }]));
+      expect((await POST(makeRequest(), params())).status).toBe(200);
+    });
+
+    test("a BLS-only instructor can claim a BLS class", async () => {
+      mockTables(openClassTables());
+      expect((await POST(makeRequest(), params())).status).toBe(200);
+    });
+
+    test("an ACLS instructor can also claim a BLS class", async () => {
+      mockTables(
+        openClassTables({
+          instructor_teaching_tags: {
+            list: { data: [{ profile_id: CLAIMING_INSTRUCTOR_ID, tag: "acls" }], error: null },
+          },
+        })
+      );
+      expect((await POST(makeRequest(), params())).status).toBe(200);
+    });
+
+    test("a manager without the ACLS tag cannot claim an ACLS class", async () => {
+      mockActor("manager");
+      const { updateSpy } = mockTables(aclsTables());
+
+      const res = await POST(makeRequest(), params());
+      expect(res.status).toBe(403);
+      expect(updateSpy).not.toHaveBeenCalled();
+    });
+
+    test("a super admin can claim an ACLS class with no tags at all", async () => {
+      mockActor("super_admin");
+      mockTables(aclsTables());
+      expect((await POST(makeRequest(), params())).status).toBe(200);
+    });
   });
 });

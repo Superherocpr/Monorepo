@@ -30,7 +30,7 @@ describe("sidebar menu per role", () => {
       "MY TEACHING: My Class Sessions, Rollcall, Payout Settings",
       "OPERATIONS: Class Sessions, Customers, Contact, Customer Requests, Instructor Requests",
       "FINANCIAL: Invoices, Payments",
-      "TEAM: Directory, Settings",
+      "TEAM: Directory, Settings, Teaching Tags",
     ]);
   });
 
@@ -42,7 +42,7 @@ describe("sidebar menu per role", () => {
       "FINANCIAL: Invoices, Payments, Payouts, Promo Codes",
       "ENGAGEMENT: Blog, Certifications, Merch, Orders",
       "MANAGEMENT: Analytics, Archived Accounts",
-      "TEAM: Directory, Settings, Staff",
+      "TEAM: Directory, Settings, Staff, Teaching Tags",
     ]);
   });
 

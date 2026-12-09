@@ -7,6 +7,7 @@
 
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import type { UserRole } from "@/types/users";
+import { isTeachingTag } from "@/lib/teaching-tags";
 
 /**
  * Creates a new class type record.
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
 
   // ── Parse and validate body ────────────────────────────────────────────────
   const body = await request.json();
-  const { name, description, duration_minutes, max_capacity, price, active, is_aha, cert_type_id, addon_ids } =
+  const { name, description, duration_minutes, max_capacity, price, active, is_aha, cert_type_id, addon_ids, required_tag } =
     body as {
       name: string;
       description: string | null;
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
       is_aha?: boolean;
       cert_type_id?: string | null;
       addon_ids?: string[];
+      required_tag?: string;
     };
 
   if (
@@ -63,6 +65,14 @@ export async function POST(request: Request) {
     );
   }
 
+  // Which teaching tag instructors need to teach this class. Omitted means BLS.
+  if (required_tag !== undefined && !isTeachingTag(required_tag)) {
+    return Response.json(
+      { success: false, error: "Invalid required qualification." },
+      { status: 400 }
+    );
+  }
+
   // ── Insert ─────────────────────────────────────────────────────────────────
   const { data: classType, error } = await adminClient
     .from("class_types")
@@ -75,6 +85,7 @@ export async function POST(request: Request) {
       active: active !== false,
       is_aha: is_aha === true,
       cert_type_id: cert_type_id || null,
+      required_tag: required_tag ?? "bls",
     })
     .select("id")
     .single();

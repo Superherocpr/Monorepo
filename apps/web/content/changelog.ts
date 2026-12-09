@@ -23,6 +23,33 @@
 import type { ChangelogEntry } from "@/types/changelog";
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // ── 1.12.0 ─────────────────────────────────────────────────────────────────
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "new",
+    title: "Teaching Tags: choose who can teach ACLS",
+    summary:
+      "There is a new Teaching Tags page under Team. Turn on ACLS for each instructor who can teach it. Everyone can teach BLS classes by default, and ACLS covers BLS too. Super admins can teach everything. Managers are treated like instructors here, so a manager without the ACLS tag is not offered ACLS classes. Which class types need ACLS is set on the Class Types tab in Settings.",
+    roles: ["manager", "super_admin"],
+    href: "/admin/teaching-tags",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "improved",
+    title: "Open classes only go to people who can teach them",
+    summary:
+      "When a class with students is cancelled, or a customer request is approved, the offer email now only goes to staff who can teach that class. An ACLS class is no longer offered to BLS-only instructors, and they cannot claim it. Super admins always get every offer. The person who cancelled a class is no longer offered it back.",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "improved",
+    title: "Cancelled classes with nobody booked stay quiet",
+    summary:
+      "A cancelled class with no students now just shows as cancelled. No cancellation emails go out, it does not appear under Open Opportunities, and nobody can claim it. A class counts as having students when someone has booked it, or when it has an unpaid group invoice with students on it.",
+  },
   // ── 1.11.0 ─────────────────────────────────────────────────────────────────
   {
     version: "1.11.0",

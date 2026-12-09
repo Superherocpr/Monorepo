@@ -11,6 +11,14 @@
  * Uses a conditional UPDATE (WHERE instructor_id IS NULL) to avoid races.
  * If another instructor already claimed the session, returns 409.
  *
+ * Two guards run before the claim, enforced here (not just hidden in the UI) so
+ * a stale tab or a direct API call cannot get around them:
+ *   - The class must have students (lib/session-students.ts). An empty cancelled
+ *     class is just cancelled, not an opportunity: 400, same as "not open".
+ *   - The claimer must be qualified for the class type (lib/teaching-tags.ts):
+ *     403 for a BLS-only instructor or manager on an ACLS class. super_admins
+ *     are always qualified.
+ *
  * On success, emails (best-effort):
  *   1. Every student with a non-cancelled booking on this session — new
  *      instructor name/contact + new location
@@ -28,6 +36,8 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { sessionClaimedStudentEmail, sessionClaimedAdminEmail } from "@/lib/emails";
 import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { sessionHasStudents } from "@/lib/session-students";
+import { actorCanTeach, requiredTagOf, TEACHING_TAG_LABELS } from "@/lib/teaching-tags";
 
 /** Route handler params from the dynamic [id] segment. */
 interface Params {
@@ -73,7 +83,7 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     .select(
       `
       id, instructor_id, status, starts_at,
-      class_types ( name )
+      class_types ( name, required_tag )
     `
     )
     .eq("id", sessionId)
@@ -94,6 +104,44 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     return NextResponse.json(
       { data: null, error: "This class was just claimed by another instructor" },
       { status: 409 }
+    );
+  }
+
+  // A cancelled class with nobody booked is plain cancelled, not an opportunity.
+  // Fail closed on a lookup error: unlike the notification paths, letting a claim
+  // through on a guess would hand someone a class that may not exist.
+  let hasStudents: boolean;
+  try {
+    hasStudents = await sessionHasStudents(admin, sessionId);
+  } catch (err) {
+    console.error("[sessions/claim] Could not check for students:", err);
+    return NextResponse.json(
+      { data: null, error: "Could not claim this class. Please try again." },
+      { status: 500 }
+    );
+  }
+  if (!hasStudents) {
+    return NextResponse.json(
+      { data: null, error: "This class is not open for claiming." },
+      { status: 400 }
+    );
+  }
+
+  const requiredTag = requiredTagOf(
+    (session.class_types as unknown as { required_tag: string | null } | null)?.required_tag
+  );
+  const qualified = await actorCanTeach(
+    admin,
+    { userId: actor.user.id, role: actor.effectiveRole },
+    requiredTag
+  );
+  if (!qualified) {
+    return NextResponse.json(
+      {
+        data: null,
+        error: `This is an ${TEACHING_TAG_LABELS[requiredTag]} class and your profile is not set up to teach it. A manager can update your teaching tags.`,
+      },
+      { status: 403 }
     );
   }
 

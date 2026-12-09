@@ -9,6 +9,11 @@
  * Uses a conditional UPDATE (WHERE instructor_id IS NULL) to avoid races.
  * If another instructor already claimed the session, returns 409.
  *
+ * The caller must be qualified for the class type (lib/teaching-tags.ts): a
+ * BLS-only instructor or manager gets 403 on an ACLS class. super_admins are
+ * always qualified. Enforced here so a stale tab or direct API call cannot
+ * bypass the hidden banner.
+ *
  * On success:
  *   1. Updates class_sessions.instructor_id
  *   2. Updates class_requests.status = 'instructor_assigned' (via class_request_id)
@@ -34,6 +39,7 @@ import { requireApiRole } from "@/lib/auth/effective-role";
 import { instructorAcceptedAdminEmail, instructorConfirmedCustomerEmail } from "@/lib/emails";
 import { createAndSendInvoice, type InvoiceLineItem } from "@/lib/invoice-actions";
 import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { actorCanTeach, requiredTagOf, TEACHING_TAG_LABELS } from "@/lib/teaching-tags";
 
 /** Route handler params from the dynamic [id] segment. */
 interface Params {
@@ -59,7 +65,7 @@ export async function POST(_request: Request, { params }: Params): Promise<Respo
     .from("class_sessions")
     .select(`
       id, instructor_id, class_request_id, starts_at,
-      class_types ( name, price ),
+      class_types ( name, price, required_tag ),
       locations ( name, city, state )
     `)
     .eq("id", sessionId)
@@ -83,6 +89,24 @@ export async function POST(_request: Request, { params }: Params): Promise<Respo
     return NextResponse.json(
       { data: null, error: "This class has already been claimed by another instructor" },
       { status: 409 }
+    );
+  }
+
+  const requiredTag = requiredTagOf(
+    (session.class_types as unknown as { required_tag: string | null } | null)?.required_tag
+  );
+  const qualified = await actorCanTeach(
+    admin,
+    { userId: actor.user.id, role: actor.effectiveRole },
+    requiredTag
+  );
+  if (!qualified) {
+    return NextResponse.json(
+      {
+        data: null,
+        error: `This is an ${TEACHING_TAG_LABELS[requiredTag]} class and your profile is not set up to teach it. A manager can update your teaching tags.`,
+      },
+      { status: 403 }
     );
   }
 
