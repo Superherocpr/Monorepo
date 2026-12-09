@@ -15,7 +15,7 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { NextResponse } from "next/server";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { TEACHING_ROLES, isInstructorLevel } from "@/lib/auth/view-as-constants";
 
 /** Shape of each individual session entry in the request body. */
 interface SessionEntry {
@@ -38,7 +38,7 @@ export async function POST(request: Request): Promise<Response> {
   if ("error" in authResult) return authResult.error;
   const { actor } = authResult;
 
-  const isInstructor = actor.effectiveRole === "instructor";
+  const isInstructor = isInstructorLevel(actor.effectiveRole);
   const adminClient = await createAdminClient();
 
   // ── Parse body ─────────────────────────────────────────────────────────────

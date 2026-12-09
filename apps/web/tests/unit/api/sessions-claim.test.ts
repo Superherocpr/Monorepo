@@ -102,7 +102,7 @@ function params() {
   return { params: Promise.resolve({ id: SESSION_ID }) };
 }
 
-function mockActor(role: "instructor" | "manager" | "super_admin" = "instructor") {
+function mockActor(role: "instructor" | "manager" | "inspector" | "super_admin" = "instructor") {
   (requireApiRole as ReturnType<typeof vi.fn>).mockResolvedValue({
     actor: {
       user: { id: CLAIMING_INSTRUCTOR_ID },
@@ -328,7 +328,7 @@ describe("POST /api/sessions/[id]/claim", () => {
 
       const res = await POST(makeRequest(), params());
       expect(res.status).toBe(403);
-      expect((await res.json()).error).toMatch(/ACLS class/);
+      expect((await res.json()).error).toMatch(/requires ACLS/);
       expect(updateSpy).not.toHaveBeenCalled();
     });
 
@@ -356,6 +356,29 @@ describe("POST /api/sessions/[id]/claim", () => {
     test("a manager without the ACLS tag cannot claim an ACLS class", async () => {
       mockActor("manager");
       const { updateSpy } = mockTables(aclsTables());
+
+      const res = await POST(makeRequest(), params());
+      expect(res.status).toBe(403);
+      expect(updateSpy).not.toHaveBeenCalled();
+    });
+
+    test("tags decide, not the role: the role gate lets an inspector reach the tag check", async () => {
+      mockActor("inspector");
+      mockTables(aclsTables());
+      await POST(makeRequest(), params());
+      const allowed = (requireApiRole as ReturnType<typeof vi.fn>).mock.calls[0][0] as string[];
+      expect(allowed).toEqual(expect.arrayContaining(["inspector", "instructor", "manager", "super_admin"]));
+    });
+
+    test("an inspector holding the ACLS tag can claim an ACLS class", async () => {
+      mockActor("inspector");
+      mockTables(aclsTables([{ profile_id: CLAIMING_INSTRUCTOR_ID, tag: "acls" }]));
+      expect((await POST(makeRequest(), params())).status).toBe(200);
+    });
+
+    test("an inspector with no tags cannot claim anything, not even a BLS class", async () => {
+      mockActor("inspector");
+      const { updateSpy } = mockTables(openClassTables());
 
       const res = await POST(makeRequest(), params());
       expect(res.status).toBe(403);

@@ -5,6 +5,7 @@
  * Filtering (status, type, date, instructor, class) is handled client-side via InvoicesClient.
  */
 
+import { isInstructorLevel } from "@/lib/auth/view-as-constants";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
@@ -149,9 +150,6 @@ export default async function InvoicesPage() {
   const profile = actor.profile;
   const role = actor.effectiveRole;
 
-  // Inspectors have no access to invoices
-  if (role === "inspector") redirect("/admin");
-
   const admin = await createAdminClient();
 
   // Build invoices query: instructors see only their own
@@ -171,7 +169,7 @@ export default async function InvoicesPage() {
     `)
     .order("created_at", { ascending: false });
 
-  if (role === "instructor") {
+  if (isInstructorLevel(role)) {
     query = query.eq("instructor_id", profile.id);
   }
 

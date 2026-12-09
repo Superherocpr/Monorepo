@@ -39,7 +39,7 @@ import { floatingNow } from "@/lib/business-time";
 import { sendEmail, isEmailConfigured } from "@/lib/send-email";
 import { bookingConfirmationEmail, instructorBookingNotificationEmail } from "@/lib/emails";
 import { isMockPaymentsEnabled, mockCaptureOutcome } from "@/lib/mock-payments";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { TEACHING_ROLES, isInstructorLevel } from "@/lib/auth/view-as-constants";
 
 /** Acceptable rounding tolerance when comparing captured and submitted amounts. */
 const AMOUNT_TOLERANCE = 0.01;
@@ -139,7 +139,7 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
 
   // Instructors may only charge into their own class. Managers and super
   // admins may charge into any — same split as session cancellation.
-  if (actor.effectiveRole === "instructor" && session.instructor_id !== actor.user.id) {
+  if (isInstructorLevel(actor.effectiveRole) && session.instructor_id !== actor.user.id) {
     return Response.json(
       { success: false, error: "You can only add students to your own classes." },
       { status: 403 }

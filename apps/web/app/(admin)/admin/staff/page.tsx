@@ -11,6 +11,7 @@ import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
 import { OWNER_EMAILS } from "@/lib/constants";
+import { isTaggableRole, loadTeachingTags } from "@/lib/teaching-tags";
 import StaffManagement from "./_components/StaffManagement";
 import type { StaffMember } from "./_components/StaffManagement";
 
@@ -44,7 +45,7 @@ export default async function StaffPage() {
     .order("last_name");
 
   if (!adminFullError) {
-    staffMembers = (adminFull ?? []) as StaffMember[];
+    staffMembers = (adminFull ?? []) as Omit<StaffMember, "teaching_tags">[] as StaffMember[];
   } else {
     const { data: adminLegacy, error: adminLegacyError } = await adminSupabase
       .from("profiles")
@@ -69,7 +70,7 @@ export default async function StaffPage() {
         directory_email: null,
         directory_phone: null,
         hide_from_directory: false,
-      })) as StaffMember[];
+      })) as Omit<StaffMember, "teaching_tags">[] as StaffMember[];
     } else {
       console.error("[admin/staff] Failed to fetch staff members.", {
         adminFullError,
@@ -77,6 +78,15 @@ export default async function StaffPage() {
       });
     }
   }
+
+  // Teaching tags apply to instructors, managers and inspectors (inspectors may
+  // also teach); super admins can teach everything. Fills the tag list the Change
+  // Role panel shows and edits.
+  const tagsByProfile = await loadTeachingTags(
+    admin,
+    staffMembers.filter((m) => isTaggableRole(m.role)).map((m) => m.id)
+  );
+  staffMembers = staffMembers.map((m) => ({ ...m, teaching_tags: tagsByProfile.get(m.id) ?? [] }));
 
   return (
     <StaffManagement

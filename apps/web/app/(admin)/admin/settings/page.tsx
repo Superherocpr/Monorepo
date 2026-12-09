@@ -29,7 +29,7 @@ import { OWNER_EMAILS } from "@/lib/constants";
 import type { PayoutTrigger, PayoutSchedule } from "@/app/api/settings/payouts/route";
 import { getPayoutHistory, getUpcomingPayoutsData } from "@/lib/payout-dashboard";
 import type { PayoutHistoryBatch, UpcomingPayoutsData } from "@/types/payouts";
-import { isTeachingRole } from "@/lib/auth/view-as-constants";
+import { isTeachingRole, isInstructorLevel } from "@/lib/auth/view-as-constants";
 import { requiredTagOf, type TeachingTag } from "@/lib/teaching-tags";
 
 export const metadata = { title: "Settings" };
@@ -144,7 +144,8 @@ export default async function SettingsPage() {
 
   // ── Instructor + manager view: Account, About Page, Enrollware, How-To ───
   // Managers teach too, so they get every instructor tab, plus Locations first.
-  if (role === "instructor" || role === "manager") {
+  // Inspectors who teach get the instructor tabs as well.
+  if (isInstructorLevel(role) || role === "manager") {
     const isManager = role === "manager";
 
     // Fetch bookmarklet key, current profile (bio + account fields), and, for

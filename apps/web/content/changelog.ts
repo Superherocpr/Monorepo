@@ -28,11 +28,38 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     version: "1.12.0",
     date: "2026-12-09",
     kind: "new",
-    title: "Teaching Tags: choose who can teach ACLS",
+    title: "Choose what each instructor can teach",
     summary:
-      "There is a new Teaching Tags page under Team. Turn on ACLS for each instructor who can teach it. Everyone can teach BLS classes by default, and ACLS covers BLS too. Super admins can teach everything. Managers are treated like instructors here, so a manager without the ACLS tag is not offered ACLS classes. Which class types need ACLS is set on the Class Types tab in Settings.",
-    roles: ["manager", "super_admin"],
-    href: "/admin/teaching-tags",
+      "On Staff Management, Change Role now has a Can teach list for instructors and managers: BLS, ACLS, PALS, and Super Hero CPR. ACLS and PALS also cover BLS. Every tag covers Super Hero CPR classes, but the Super Hero CPR tag covers only those brand classes. Instructors and managers need at least one ticked, and anyone with nothing saved is treated as BLS. Inspectors can be given tags too, and teach nothing until some are ticked. One Save covers role and tags together. A small badge on each row shows ACLS, PALS, or Super Hero CPR.",
+    roles: ["super_admin"],
+    href: "/admin/staff",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "improved",
+    title: "Inspectors who teach now get the instructor tools",
+    summary:
+      "An inspector can now do everything an instructor can: the same menu and dashboard, rollcall, grading and invoices for their own classes, and payout settings and payouts. They can be offered and claim classes by their teaching tags like anyone else. An inspector shows in the instructor lists and on the public team page once at least one teaching tag is ticked for them.",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "improved",
+    title: "The Staff Directory shows what each person can teach",
+    summary:
+      "Each card now has a Can teach line (for example ACLS, BLS, Super Hero CPR). Super admins show All classes. The old Teaches list is now called Has taught, since it shows classes someone has already completed.",
+    href: "/admin/directory",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "new",
+    title: "Set which qualification each class type needs",
+    summary:
+      "Each class type in Settings now has an Instructor qualification: BLS, ACLS, PALS, or Super Hero CPR. The form shows exactly which instructors a choice reaches. Mark your own brand classes as Super Hero CPR.",
+    roles: ["super_admin"],
+    href: "/admin/settings",
   },
   {
     version: "1.12.0",
@@ -40,7 +67,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     kind: "improved",
     title: "Open classes only go to people who can teach them",
     summary:
-      "When a class with students is cancelled, or a customer request is approved, the offer email now only goes to staff who can teach that class. An ACLS class is no longer offered to BLS-only instructors, and they cannot claim it. Super admins always get every offer. The person who cancelled a class is no longer offered it back.",
+      "When a class with students is cancelled, or a customer request is approved, the offer email now only goes to staff whose teaching tags cover that class, whatever their role. An ACLS class is no longer offered to BLS-only instructors, and they cannot claim it. An inspector with the right tags is offered it. Super admins always get every offer. The person who cancelled a class is no longer offered it back.",
   },
   {
     version: "1.12.0",

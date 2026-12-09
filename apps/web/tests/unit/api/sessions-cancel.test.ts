@@ -71,7 +71,7 @@ function params() {
   return { params: Promise.resolve({ id: SESSION_ID }) };
 }
 
-function mockActor(role: "instructor" | "manager" | "super_admin", userId = INSTRUCTOR_ID) {
+function mockActor(role: "instructor" | "manager" | "inspector" | "super_admin", userId = INSTRUCTOR_ID) {
   (requireApiRole as ReturnType<typeof vi.fn>).mockResolvedValue({
     actor: {
       user: { id: userId },
@@ -148,6 +148,34 @@ describe("POST /api/sessions/[id]/cancel", () => {
     expect(res.status).toBe(200);
   });
 
+  test("an inspector who teaches can cancel their own session more than 48 hours out, like an instructor", async () => {
+    mockActor("inspector");
+    mockFromSequence([
+      chain({ data: FUTURE_SESSION, error: null }),
+      chain({ data: null, error: null }),
+    ]);
+
+    expect((await POST(makeRequest(), params())).status).toBe(200);
+  });
+
+  test("an inspector is blocked within 48 hours, NOT treated like a manager", async () => {
+    mockActor("inspector");
+    mockFromSequence([chain({ data: NEAR_SESSION, error: null })]);
+
+    const res = await POST(makeRequest(), params());
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/call daniel/i);
+  });
+
+  test("an inspector cannot cancel a session they don't own", async () => {
+    mockActor("inspector", OTHER_INSTRUCTOR_ID);
+    mockFromSequence([chain({ data: FUTURE_SESSION, error: null })]);
+
+    const res = await POST(makeRequest(), params());
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/only cancel your own/i);
+  });
+
   test("instructor cannot cancel a session they don't own", async () => {
     mockActor("instructor", OTHER_INSTRUCTOR_ID);
     mockFromSequence([chain({ data: FUTURE_SESSION, error: null })]);
@@ -187,6 +215,8 @@ describe("POST /api/sessions/[id]/cancel", () => {
     const BOSS_ID = "44444444-4444-4444-4444-444444444444";
     const MANAGER_ID = "55555555-5555-5555-5555-555555555555";
     const ACLS_PERSON_ID = "66666666-6666-6666-6666-666666666666";
+    const ACLS_INSPECTOR_ID = "77777777-7777-7777-7777-777777777777";
+    const PLAIN_INSPECTOR_ID = "88888888-8888-8888-8888-888888888888";
 
     /** Active staff. The actor is a BLS-only instructor unless a test says otherwise. */
     const STAFF = [
@@ -195,8 +225,13 @@ describe("POST /api/sessions/[id]/cancel", () => {
       { id: ACTOR_ID, email: "actor@superherocpr.com", role: "instructor" },
       { id: OTHER_INSTRUCTOR_ID, email: "bls@superherocpr.com", role: "instructor" },
       { id: ACLS_PERSON_ID, email: "acls@superherocpr.com", role: "instructor" },
+      { id: ACLS_INSPECTOR_ID, email: "acls-inspector@superherocpr.com", role: "inspector" },
+      { id: PLAIN_INSPECTOR_ID, email: "plain-inspector@superherocpr.com", role: "inspector" },
     ];
-    const ACLS_TAGS = [{ profile_id: ACLS_PERSON_ID, tag: "acls" }];
+    const ACLS_TAGS = [
+      { profile_id: ACLS_PERSON_ID, tag: "acls" },
+      { profile_id: ACLS_INSPECTOR_ID, tag: "acls" },
+    ];
     const BOOKED = [{ session_id: SESSION_ID }];
     const ACLS_SESSION = {
       ...FUTURE_SESSION,
@@ -333,6 +368,7 @@ describe("POST /api/sessions/[id]/cancel", () => {
 
       await POST(makeRequest(), params());
       expect(sentRecipients().opportunity).toEqual([
+        "acls-inspector@superherocpr.com",
         "acls@superherocpr.com",
         "bls@superherocpr.com",
         "boss@superherocpr.com",
@@ -345,9 +381,22 @@ describe("POST /api/sessions/[id]/cancel", () => {
 
       await POST(makeRequest(), params());
       const opportunity = sentRecipients().opportunity;
-      expect(opportunity).toEqual(["acls@superherocpr.com", "boss@superherocpr.com"]);
+      expect(opportunity).toEqual([
+        "acls-inspector@superherocpr.com",
+        "acls@superherocpr.com",
+        "boss@superherocpr.com",
+      ]);
       expect(opportunity).not.toContain("bls@superherocpr.com");
       expect(opportunity).not.toContain("manager@superherocpr.com");
+    });
+
+    test("tags decide, not the role: a tagged inspector is offered the class, an untagged one is not", async () => {
+      mockTables({ session: BLS_SESSION, bookings: BOOKED, tags: ACLS_TAGS });
+
+      await POST(makeRequest(), params());
+      const opportunity = sentRecipients().opportunity;
+      expect(opportunity).toContain("acls-inspector@superherocpr.com");
+      expect(opportunity).not.toContain("plain-inspector@superherocpr.com");
     });
 
     test("the cancelling instructor is left off their own opportunity email", async () => {
@@ -377,8 +426,8 @@ describe("POST /api/sessions/[id]/cancel", () => {
       const sent = sentRecipients();
       // The cancellation notice still reaches the admins and managers...
       expect(sent.cancelled).toEqual(["boss@superherocpr.com", "manager@superherocpr.com"]);
-      // ...and the only qualified person left for the offer is the super admin.
-      expect(sent.opportunity).toEqual(["boss@superherocpr.com"]);
+      // ...and the only qualified people left for the offer are the tagged inspector and the super admin.
+      expect(sent.opportunity).toEqual(["acls-inspector@superherocpr.com", "boss@superherocpr.com"]);
     });
 
     test("still notifies when the students check fails, rather than staying silent", async () => {

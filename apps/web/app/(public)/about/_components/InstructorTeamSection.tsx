@@ -1,6 +1,7 @@
 /**
  * InstructorTeamSection — grid of published supporting instructor cards on the /about page.
- * Includes instructors, managers, and super admins who have bio_published = true.
+ * Includes instructors, managers, super admins, and inspectors who teach (have a teaching tag)
+ * and have bio_published = true.
  * Role labels are not shown — all appear simply as instructors to the public.
  * Returns null if no published, display-ready non-lead members exist.
  * Used by: app/(public)/about/page.tsx
@@ -12,6 +13,7 @@ import sanitizeHtml from "sanitize-html";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getInstructorBio } from "@/lib/bios";
 import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { withoutUntaggedInspectors } from "@/lib/teaching-tags";
 
 interface PublicInstructorCard {
   /** Database profile ID used as the React key. */
@@ -106,7 +108,7 @@ export default async function InstructorTeamSection() {
 
   const { data: instructors, error } = await supabase
     .from("profiles")
-    .select("id, first_name, last_name, bio_photo, bio_description, bio_credentials")
+    .select("id, first_name, last_name, role, bio_photo, bio_description, bio_credentials")
     .in("role", TEACHING_ROLES)
     .eq("is_lead_instructor", false)
     .eq("deactivated", false)
@@ -119,11 +121,14 @@ export default async function InstructorTeamSection() {
     return null;
   }
 
-  if (!instructors || instructors.length === 0) return null;
+  // An inspector appears on the public team page only once they have a teaching tag
+  // (an untagged inspector does not teach, so should not be listed as an instructor).
+  const teachingStaff = await withoutUntaggedInspectors(supabase, instructors ?? []);
+  if (teachingStaff.length === 0) return null;
 
   // Load each instructor's markdown bio file in parallel — slugged from name; missing files return null
   const instructorsWithBios = await Promise.all(
-    instructors.map(async (instructor) => {
+    teachingStaff.map(async (instructor) => {
       const slug = `${instructor.first_name}-${instructor.last_name}`
         .toLowerCase()
         .replace(/[^a-z0-9-]/g, "");

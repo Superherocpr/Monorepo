@@ -11,7 +11,12 @@
 import React, { useState, useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import type { ClassType, CertTypeOption, Addon } from "../page";
-import { TEACHING_TAGS, TEACHING_TAG_LABELS, type TeachingTag } from "@/lib/teaching-tags";
+import {
+  TEACHING_TAGS,
+  TEACHING_TAG_LABELS,
+  tagsThatCover,
+  type TeachingTag,
+} from "@/lib/teaching-tags";
 
 interface ClassTypePanelProps {
   open: boolean;
@@ -424,8 +429,14 @@ const ClassTypePanel: React.FC<ClassTypePanelProps> = ({
                 ))}
               </select>
               <p className="text-xs text-gray-500 mt-1">
-                Open classes of this type (cancelled or customer requested) are only offered to
-                instructors with this qualification. ACLS instructors can also teach BLS classes.
+                Open classes of this type (cancelled or customer requested) are only offered to,
+                and claimable by, staff with:{" "}
+                <span className="font-medium text-gray-700">
+                  {tagsThatCover(requiredTag)
+                    .map((tag) => TEACHING_TAG_LABELS[tag])
+                    .join(", ")}
+                </span>
+                . Super admins always qualify. Choose Super Hero CPR for our own brand classes.
               </p>
             </div>
 

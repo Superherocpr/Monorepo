@@ -1,7 +1,8 @@
 /**
  * POST /api/sessions/[id]/claim
  * Called by: session detail page "Claim This Class" button (open-opportunity banner)
- * Auth: instructor, manager, super_admin
+ * Auth: super_admin, plus any role that can hold teaching tags (instructor, manager,
+ *   inspector); the tags then decide (see below)
  *
  * Atomically assigns the calling staff member as instructor on a cancelled,
  * unclaimed session (first-come-first-serve), and sets the location they'll
@@ -15,9 +16,10 @@
  * a stale tab or a direct API call cannot get around them:
  *   - The class must have students (lib/session-students.ts). An empty cancelled
  *     class is just cancelled, not an opportunity: 400, same as "not open".
- *   - The claimer must be qualified for the class type (lib/teaching-tags.ts):
- *     403 for a BLS-only instructor or manager on an ACLS class. super_admins
- *     are always qualified.
+ *   - The claimer must be qualified for the class type (lib/teaching-tags.ts).
+ *     Tags decide, not the role: 403 for anyone whose tags do not cover it (a
+ *     BLS-only instructor on an ACLS class, an untagged inspector on anything);
+ *     an inspector with the right tags is allowed. super_admins always qualify.
  *
  * On success, emails (best-effort):
  *   1. Every student with a non-cancelled booking on this session — new
@@ -35,9 +37,8 @@ import { sendEmail, sendEmails, isEmailConfigured } from "@/lib/send-email";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { sessionClaimedStudentEmail, sessionClaimedAdminEmail } from "@/lib/emails";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
 import { sessionHasStudents } from "@/lib/session-students";
-import { actorCanTeach, requiredTagOf, TEACHING_TAG_LABELS } from "@/lib/teaching-tags";
+import { actorCanTeach, OFFER_ROLES, requiredTagOf, TEACHING_TAG_LABELS } from "@/lib/teaching-tags";
 
 /** Route handler params from the dynamic [id] segment. */
 interface Params {
@@ -45,7 +46,7 @@ interface Params {
 }
 
 export async function POST(request: Request, { params }: Params): Promise<Response> {
-  const auth = await requireApiRole(TEACHING_ROLES);
+  const auth = await requireApiRole(OFFER_ROLES);
   if ("error" in auth) return auth.error;
 
   const { id: sessionId } = await params;
@@ -139,7 +140,7 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     return NextResponse.json(
       {
         data: null,
-        error: `This is an ${TEACHING_TAG_LABELS[requiredTag]} class and your profile is not set up to teach it. A manager can update your teaching tags.`,
+        error: `This class requires ${TEACHING_TAG_LABELS[requiredTag]} and your profile is not set up to teach it. A manager can update your teaching tags.`,
       },
       { status: 403 }
     );

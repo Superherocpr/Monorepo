@@ -110,7 +110,7 @@ describe("PUT /api/staff/[id]/teaching-tags", () => {
 
   test("only managers and super admins are allowed through the role check", async () => {
     mockDb({ target: { id: TARGET_ID, role: "instructor" } });
-    await PUT(makeRequest({ tags: [] }), params());
+    await PUT(makeRequest({ tags: ["bls"] }), params());
     expect(requireApiRole).toHaveBeenCalledWith(["manager", "super_admin"]);
   });
 
@@ -159,9 +159,52 @@ describe("PUT /api/staff/[id]/teaching-tags", () => {
     expect(deleted).toHaveLength(0);
   });
 
-  test("removes ACLS when it is switched off", async () => {
+  test("removes a tag that is no longer ticked and adds the new one in the same save", async () => {
     const { inserted, deleted } = mockDb({
       target: { id: TARGET_ID, role: "instructor" },
+      existingTags: ["acls"],
+    });
+
+    const res = await PUT(makeRequest({ tags: ["bls", "pals"] }), params());
+    expect(res.status).toBe(200);
+    expect(inserted).toEqual([
+      [
+        { profile_id: TARGET_ID, tag: "bls", granted_by: ACTOR_ID },
+        { profile_id: TARGET_ID, tag: "pals", granted_by: ACTOR_ID },
+      ],
+    ]);
+    expect(deleted).toHaveLength(1);
+    expect(deleted[0].filters).toContainEqual(["eq", "profile_id", TARGET_ID]);
+    expect(deleted[0].filters).toContainEqual(["in", "tag", ["acls"]]);
+  });
+
+  test("requires at least one tag, because an empty list would silently mean the default", async () => {
+    const { inserted, deleted } = mockDb({
+      target: { id: TARGET_ID, role: "instructor" },
+      existingTags: ["acls"],
+    });
+
+    const res = await PUT(makeRequest({ tags: [] }), params());
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/at least one/i);
+    expect(inserted).toHaveLength(0);
+    expect(deleted).toHaveLength(0);
+  });
+
+  test("tags an inspector, who may also teach", async () => {
+    const { inserted } = mockDb({
+      target: { id: TARGET_ID, role: "inspector" },
+      existingTags: [],
+    });
+
+    const res = await PUT(makeRequest({ tags: ["acls"] }), params());
+    expect(res.status).toBe(200);
+    expect(inserted).toEqual([[{ profile_id: TARGET_ID, tag: "acls", granted_by: ACTOR_ID }]]);
+  });
+
+  test("an inspector may be saved with no tags, which means they do not teach", async () => {
+    const { inserted, deleted } = mockDb({
+      target: { id: TARGET_ID, role: "inspector" },
       existingTags: ["acls"],
     });
 
@@ -169,8 +212,28 @@ describe("PUT /api/staff/[id]/teaching-tags", () => {
     expect(res.status).toBe(200);
     expect(inserted).toHaveLength(0);
     expect(deleted).toHaveLength(1);
-    expect(deleted[0].filters).toContainEqual(["eq", "profile_id", TARGET_ID]);
     expect(deleted[0].filters).toContainEqual(["in", "tag", ["acls"]]);
+  });
+
+  test("a manager still cannot be saved with no tags", async () => {
+    const { deleted } = mockDb({
+      target: { id: TARGET_ID, role: "manager" },
+      existingTags: ["acls"],
+    });
+
+    expect((await PUT(makeRequest({ tags: [] }), params())).status).toBe(400);
+    expect(deleted).toHaveLength(0);
+  });
+
+  test("accepts the Super Hero CPR tag on its own", async () => {
+    const { inserted } = mockDb({
+      target: { id: TARGET_ID, role: "instructor" },
+      existingTags: ["bls"],
+    });
+
+    const res = await PUT(makeRequest({ tags: ["super"] }), params());
+    expect(res.status).toBe(200);
+    expect(inserted).toEqual([[{ profile_id: TARGET_ID, tag: "super", granted_by: ACTOR_ID }]]);
   });
 
   test("leaves tags that are unchanged alone", async () => {

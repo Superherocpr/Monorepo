@@ -19,7 +19,7 @@ import { sendContactLinksForApprovedSessions, notifyTeamClassUpdated } from "@/l
 import type { UserRole } from "@/types/users";
 import { floatingNow } from "@/lib/business-time";
 import { getS3BucketName, getS3Region } from "@/lib/s3";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { TEACHING_ROLES, isInstructorLevel } from "@/lib/auth/view-as-constants";
 
 /**
  * Auth guard for these server actions. Server actions are network-invocable
@@ -207,7 +207,7 @@ export async function updateSession(
   // Instructor constraints: mirror the UI's canEdit logic server-side: own
   // session only, no reassigning to someone else, and — for an ordinary class
   // only — not yet approved.
-  if (actor.effectiveRole === "instructor") {
+  if (isInstructorLevel(actor.effectiveRole)) {
     if (current.instructor_id !== actor.user.id) {
       return "You may only edit your own sessions.";
     }
@@ -300,7 +300,7 @@ export async function setSessionAssistant(
 
   const admin = await createAdminClient();
 
-  if (actor.effectiveRole === "instructor") {
+  if (isInstructorLevel(actor.effectiveRole)) {
     const { data: current } = await admin
       .from("class_sessions")
       .select("instructor_id")
@@ -578,7 +578,7 @@ export async function setSessionAddons(
 
   if (!current) return "Session not found.";
 
-  if (actor.effectiveRole === "instructor" && current.instructor_id !== actor.user.id) {
+  if (isInstructorLevel(actor.effectiveRole) && current.instructor_id !== actor.user.id) {
     return "You may only manage add-ons on your own sessions.";
   }
 
@@ -708,7 +708,7 @@ export async function uploadStudentDocument(
 
   const admin = await createAdminClient();
 
-  if (actor.effectiveRole === "instructor") {
+  if (isInstructorLevel(actor.effectiveRole)) {
     const { data: current } = await admin
       .from("class_sessions")
       .select("instructor_id")
@@ -791,7 +791,7 @@ export async function deleteStudentDocument(
 
   const admin = await createAdminClient();
 
-  if (actor.effectiveRole === "instructor") {
+  if (isInstructorLevel(actor.effectiveRole)) {
     const { data: current } = await admin
       .from("class_sessions")
       .select("instructor_id")

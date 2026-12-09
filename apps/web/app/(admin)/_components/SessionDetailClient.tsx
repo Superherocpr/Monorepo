@@ -41,7 +41,7 @@ import { MockCardPaymentSection } from "@/app/_components/MockCardPaymentSection
 import TourButton from "@/components/tours/TourButton";
 import { getAddStudentSteps } from "./addStudentTourSteps";
 import { applyDiscountPercent, normalizeDiscountPercent } from "@/lib/session-pricing";
-import { canUseInstructorToolsOn } from "@/lib/auth/view-as-constants";
+import { canUseInstructorToolsOn, isInstructorLevel } from "@/lib/auth/view-as-constants";
 
 // ─── Exported types (imported by the server component) ────────────────────────
 
@@ -466,7 +466,7 @@ export default function SessionDetailClient({
     reconnect: reconnectLive,
   } = useRollcallLive({ sessionId: session.id, enabled: liveRosterEnabled });
 
-  const isInstructor = userRole === "instructor";
+  const isInstructor = isInstructorLevel(userRole);
   const isManager = userRole === "manager" || userRole === "super_admin";
   const isSuperAdmin = userRole === "super_admin";
   const isOwnSession = session.instructor_id === userId;

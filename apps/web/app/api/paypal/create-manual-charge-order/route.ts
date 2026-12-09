@@ -17,7 +17,7 @@ import { getPayPalAccessToken, getPayPalApiBase } from "@/lib/paypal";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { createAdminClient } from "@/lib/supabase/server";
 import { isMockPaymentsEnabled, createMockOrderId } from "@/lib/mock-payments";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { TEACHING_ROLES, isInstructorLevel } from "@/lib/auth/view-as-constants";
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
   // Instructors may only open orders against their own class. Capture is
   // gated independently, so this is defence in depth rather than the only
   // check — but it keeps stray orders off other instructors' sessions.
-  if (actor.effectiveRole === "instructor") {
+  if (isInstructorLevel(actor.effectiveRole)) {
     const supabase = await createAdminClient();
     const { data: session } = await supabase
       .from("class_sessions")

@@ -30,7 +30,7 @@ describe("sidebar menu per role", () => {
       "MY TEACHING: My Class Sessions, Rollcall, Payout Settings",
       "OPERATIONS: Class Sessions, Customers, Contact, Customer Requests, Instructor Requests",
       "FINANCIAL: Invoices, Payments",
-      "TEAM: Directory, Settings, Teaching Tags",
+      "TEAM: Directory, Settings",
     ]);
   });
 
@@ -42,7 +42,7 @@ describe("sidebar menu per role", () => {
       "FINANCIAL: Invoices, Payments, Payouts, Promo Codes",
       "ENGAGEMENT: Blog, Certifications, Merch, Orders",
       "MANAGEMENT: Analytics, Archived Accounts",
-      "TEAM: Directory, Settings, Staff, Teaching Tags",
+      "TEAM: Directory, Settings, Staff",
     ]);
   });
 
@@ -53,8 +53,12 @@ describe("sidebar menu per role", () => {
     ]);
   });
 
-  test("inspector keeps the original flat menu", () => {
-    expect(menuFor("inspector")).toEqual(["TOP: Dashboard, What's New, Directory"]);
+  test("inspector gets the same menu as an instructor, because inspectors teach too", () => {
+    expect(menuFor("inspector")).toEqual([
+      "TOP: Dashboard, What's New, My Class Sessions, Rollcall, Directory, Settings",
+      "PAYROLL: Payout Settings",
+    ]);
+    expect(menuFor("inspector")).toEqual(menuFor("instructor"));
   });
 });
 

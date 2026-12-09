@@ -1,7 +1,8 @@
 /**
  * POST /api/sessions/[id]/accept-teach
  * Called by: session detail page "Accept to Teach" button
- * Auth: instructor, manager, super_admin
+ * Auth: super_admin, plus any role that can hold teaching tags (instructor, manager,
+ *   inspector); the tags then decide (see below)
  *
  * Atomically assigns the calling staff member as instructor on a customer-requested
  * session that has no instructor yet (first-come-first-serve).
@@ -9,10 +10,11 @@
  * Uses a conditional UPDATE (WHERE instructor_id IS NULL) to avoid races.
  * If another instructor already claimed the session, returns 409.
  *
- * The caller must be qualified for the class type (lib/teaching-tags.ts): a
- * BLS-only instructor or manager gets 403 on an ACLS class. super_admins are
- * always qualified. Enforced here so a stale tab or direct API call cannot
- * bypass the hidden banner.
+ * The caller must be qualified for the class type (lib/teaching-tags.ts). Tags
+ * decide, not the role: 403 for anyone whose tags do not cover it (a BLS-only
+ * instructor on an ACLS class, an untagged inspector on anything); an inspector
+ * with the right tags is allowed. super_admins are always qualified. Enforced
+ * here so a stale tab or direct API call cannot bypass the hidden banner.
  *
  * On success:
  *   1. Updates class_sessions.instructor_id
@@ -38,8 +40,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { instructorAcceptedAdminEmail, instructorConfirmedCustomerEmail } from "@/lib/emails";
 import { createAndSendInvoice, type InvoiceLineItem } from "@/lib/invoice-actions";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
-import { actorCanTeach, requiredTagOf, TEACHING_TAG_LABELS } from "@/lib/teaching-tags";
+import { actorCanTeach, OFFER_ROLES, requiredTagOf, TEACHING_TAG_LABELS } from "@/lib/teaching-tags";
 
 /** Route handler params from the dynamic [id] segment. */
 interface Params {
@@ -52,7 +53,7 @@ interface Params {
  * the customer, on successful assignment.
  */
 export async function POST(_request: Request, { params }: Params): Promise<Response> {
-  const auth = await requireApiRole(TEACHING_ROLES);
+  const auth = await requireApiRole(OFFER_ROLES);
   if ("error" in auth) return auth.error;
 
   const { id: sessionId } = await params;
@@ -104,7 +105,7 @@ export async function POST(_request: Request, { params }: Params): Promise<Respo
     return NextResponse.json(
       {
         data: null,
-        error: `This is an ${TEACHING_TAG_LABELS[requiredTag]} class and your profile is not set up to teach it. A manager can update your teaching tags.`,
+        error: `This class requires ${TEACHING_TAG_LABELS[requiredTag]} and your profile is not set up to teach it. A manager can update your teaching tags.`,
       },
       { status: 403 }
     );

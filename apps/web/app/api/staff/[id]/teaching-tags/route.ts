@@ -7,11 +7,14 @@
  * Sets the complete list of teaching tags for one staff member, replacing what
  * was stored. Tags decide which open classes (a cancelled class reopened for
  * claiming, or a customer-class-request offer) the person is offered and may
- * claim: see lib/teaching-tags.ts. Every teaching role holds 'bls' implicitly,
- * and 'acls' implies 'bls'.
+ * claim: see lib/teaching-tags.ts for the tags and what each covers. For an
+ * instructor or manager at least one tag is required: tags are explicit (there is
+ * no automatic BLS), so an empty list would silently mean "the default", which is
+ * not what anyone ticked. An inspector (who may also teach) has no default, so an
+ * empty list is allowed for them and means they teach nothing.
  *
  * Super admins are rejected: they can teach every class, so a tag on them would
- * mean nothing and only confuse.
+ * mean nothing and only confuse. Customers are rejected too.
  *
  * Side effects: deletes and inserts rows in instructor_teaching_tags
  * (granted_by records who handed out each tag).
@@ -22,8 +25,12 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
-import { isTeachingTag, type TeachingTag } from "@/lib/teaching-tags";
+import {
+  isTaggableRole,
+  isTeachingTag,
+  requiresAtLeastOneTag,
+  type TeachingTag,
+} from "@/lib/teaching-tags";
 
 /** Route handler params from the dynamic [id] segment. */
 interface Params {
@@ -73,9 +80,15 @@ export async function PUT(request: Request, { params }: Params): Promise<Respons
       { status: 400 }
     );
   }
-  if (!(TEACHING_ROLES as readonly string[]).includes(target.role)) {
+  if (!isTaggableRole(target.role)) {
     return NextResponse.json(
-      { data: null, error: "Only instructors and managers have teaching tags." },
+      { data: null, error: "Only instructors, managers and inspectors have teaching tags." },
+      { status: 400 }
+    );
+  }
+  if (desired.length === 0 && requiresAtLeastOneTag(target.role)) {
+    return NextResponse.json(
+      { data: null, error: "Choose at least one teaching tag." },
       { status: 400 }
     );
   }

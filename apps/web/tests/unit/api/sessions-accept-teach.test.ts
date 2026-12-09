@@ -59,7 +59,7 @@ function mockTables(tables: Record<string, { single?: Result; afterUpdate?: Resu
   return { updateSpy };
 }
 
-function mockActor(role: "instructor" | "manager" | "super_admin") {
+function mockActor(role: "instructor" | "manager" | "inspector" | "super_admin") {
   (requireApiRole as ReturnType<typeof vi.fn>).mockResolvedValue({
     actor: {
       user: { id: USER_ID },
@@ -106,7 +106,7 @@ describe("POST /api/sessions/[id]/accept-teach: qualification", () => {
 
     const res = await call();
     expect(res.status).toBe(403);
-    expect((await res.json()).error).toMatch(/ACLS class/);
+    expect((await res.json()).error).toMatch(/requires ACLS/);
     expect(updateSpy).not.toHaveBeenCalled();
   });
 
@@ -124,6 +124,23 @@ describe("POST /api/sessions/[id]/accept-teach: qualification", () => {
 
     expect((await call()).status).toBe(409); // reached the atomic update
     expect(updateSpy).toHaveBeenCalled();
+  });
+
+  test("tags decide, not the role: an inspector holding ACLS gets past the guard", async () => {
+    mockActor("inspector");
+    mockTables(tablesFor("acls", [{ profile_id: USER_ID, tag: "acls" }]));
+
+    expect((await call()).status).toBe(409);
+    const allowed = (requireApiRole as ReturnType<typeof vi.fn>).mock.calls[0][0] as string[];
+    expect(allowed).toContain("inspector");
+  });
+
+  test("an inspector with no tags is rejected, even for a BLS class", async () => {
+    mockActor("inspector");
+    const { updateSpy } = mockTables(tablesFor("bls"));
+
+    expect((await call()).status).toBe(403);
+    expect(updateSpy).not.toHaveBeenCalled();
   });
 
   test("a super admin with no tags gets past the guard on an ACLS class", async () => {

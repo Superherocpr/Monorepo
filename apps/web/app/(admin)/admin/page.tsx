@@ -7,6 +7,7 @@
  * Fully server-rendered: no client components.
  */
 
+import { isInstructorLevel } from "@/lib/auth/view-as-constants";
 import { countUnansweredContacts } from "@/lib/contact-unanswered";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -269,7 +270,7 @@ export default async function AdminDashboardPage() {
   const role = actor.effectiveRole;
 
   // ── Instructor Dashboard ────────────────────────────────────────────────────
-  if (role === "instructor") {
+  if (isInstructorLevel(role)) {
     const teaching = await fetchInstructorTeachingData(
       admin,
       user.id,
@@ -650,17 +651,14 @@ export default async function AdminDashboardPage() {
     );
   }
 
-  // ── Inspector placeholder ──────────────────────────────────────────────────
+  // Every staff role above has its own dashboard (inspectors who teach share the
+  // instructor one), so nothing reaches here in practice. A neutral fallback keeps
+  // an unrecognised staff role from seeing a blank page.
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-gray-900">
         Welcome, {profile.first_name}
       </h1>
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
-        <p className="text-sm text-gray-500">
-          Inspector view coming soon. You currently have read-only access.
-        </p>
-      </div>
     </div>
   );
 }

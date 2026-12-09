@@ -41,7 +41,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { sessionCancelledAdminEmail, openOpportunityInstructorEmail } from "@/lib/emails";
 import { msUntilClass } from "@/lib/business-time";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { TEACHING_ROLES, isInstructorLevel } from "@/lib/auth/view-as-constants";
 import { sessionHasStudents } from "@/lib/session-students";
 import { getQualifiedTeachers, requiredTagOf } from "@/lib/teaching-tags";
 
@@ -103,7 +103,7 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     );
   }
 
-  if (actor.effectiveRole === "instructor") {
+  if (isInstructorLevel(actor.effectiveRole)) {
     if (session.instructor_id !== actor.user.id) {
       return NextResponse.json(
         { data: null, error: "You may only cancel your own sessions." },

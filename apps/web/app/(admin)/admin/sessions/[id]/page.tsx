@@ -5,6 +5,7 @@
  * Auth guard is provided by app/(admin)/layout.tsx.
  */
 
+import { isInstructorLevel } from "@/lib/auth/view-as-constants";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
@@ -154,7 +155,7 @@ export default async function SessionDetailPage({ params }: PageProps) {
     (await filterClaimableOpportunities(admin, [{ id: raw.id, class_types: classTypeTag }], viewer))
       .length === 1;
   if (
-    role === "instructor" &&
+    isInstructorLevel(role) &&
     raw.instructor_id !== user.id &&
     !canAcceptTeach &&
     !canClaimOpenClass

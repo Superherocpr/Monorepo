@@ -71,10 +71,18 @@ const STAFF = {
     { id: "mgr", email: "mgr@x.com", role: "manager" },
     { id: "bls", email: "bls@x.com", role: "instructor" },
     { id: ACLS_ID, email: "acls@x.com", role: "instructor" },
+    { id: "acls-insp", email: "acls-insp@x.com", role: "inspector" },
+    { id: "plain-insp", email: "plain-insp@x.com", role: "inspector" },
   ],
   error: null,
 };
-const TAGS = { data: [{ profile_id: ACLS_ID, tag: "acls" }], error: null };
+const TAGS = {
+  data: [
+    { profile_id: ACLS_ID, tag: "acls" },
+    { profile_id: "acls-insp", tag: "acls" },
+  ],
+  error: null,
+};
 
 /** A pending home-base customer-class-request for a class type needing `tag`. */
 function requestFor(tag: string, className: string) {
@@ -147,6 +155,7 @@ describe("POST /api/class-requests/[id]/approve: who is offered the class", () =
     const res = await approve();
     expect(res.status).toBe(200);
     expect(opportunityRecipients()).toEqual([
+      "acls-insp@x.com",
       "acls@x.com",
       "bls@x.com",
       "boss@x.com",
@@ -159,9 +168,17 @@ describe("POST /api/class-requests/[id]/approve: who is offered the class", () =
     const res = await approve();
     expect(res.status).toBe(200);
     const recipients = opportunityRecipients();
-    expect(recipients).toEqual(["acls@x.com", "boss@x.com"]);
+    expect(recipients).toEqual(["acls-insp@x.com", "acls@x.com", "boss@x.com"]);
     expect(recipients).not.toContain("bls@x.com");
     expect(recipients).not.toContain("mgr@x.com");
+  });
+
+  test("tags decide, not the role: a tagged inspector is offered the class, an untagged one is not", async () => {
+    mockTables(tablesFor("bls", "BLS Provider"));
+    await approve();
+    const recipients = opportunityRecipients();
+    expect(recipients).toContain("acls-insp@x.com");
+    expect(recipients).not.toContain("plain-insp@x.com");
   });
 
   test("the customer is still told it was approved even if nobody qualified can be offered the class", async () => {

@@ -22,6 +22,7 @@ import CreateInvoiceClient, {
   type SessionOption,
   type InstructorOption,
 } from "../../../_components/CreateInvoiceClient";
+import { withoutUntaggedInspectors } from "@/lib/teaching-tags";
 
 /** Page props: Next.js 15+ provides both params and searchParams as Promises. */
 interface PageProps {
@@ -66,12 +67,14 @@ export default async function CreateInvoicePage({ searchParams }: PageProps) {
   // Clicking an instructor navigates to ?instructor=[id], reloading with their sessions.
   // ---------------------------------------------------------------------------
   if (role === "super_admin" && !preSelectedSessionId && !preSelectedInstructorId) {
-    const { data: allInstructors } = await admin
+    const { data: rawInstructors } = await admin
       .from("profiles")
-      .select("id, first_name, last_name")
+      .select("id, first_name, last_name, role")
       .in("role", TEACHING_ROLES)
       .eq("deactivated", false)
       .order("last_name", { ascending: true });
+    // An inspector is listed only once they have a teaching tag.
+    const allInstructors = await withoutUntaggedInspectors(admin, rawInstructors ?? []);
 
     return (
       <main className="mx-auto max-w-2xl px-4 py-8">
@@ -79,7 +82,7 @@ export default async function CreateInvoicePage({ searchParams }: PageProps) {
           sessions={[]}
           preSelectedSessionId={null}
           instructorId={null}
-          instructors={(allInstructors ?? []) as InstructorOption[]}
+          instructors={allInstructors as unknown as InstructorOption[]}
         />
       </main>
     );

@@ -6,9 +6,10 @@
 
 /**
  * Who a section or bullet applies to.
- * - "instructor": every teaching role (instructor, manager, super admin). Managers teach too.
- * - "instructorOnly": a restriction that applies only to the plain instructor role,
- *   e.g. "once approved, only a manager can edit them". Hidden from managers.
+ * - "instructor": every teaching role (instructor, manager, super admin, inspector). Managers and
+ *   inspectors teach too.
+ * - "instructorOnly": a restriction that applies only to the instructor level (instructors and
+ *   inspectors who teach), e.g. "once approved, only a manager can edit them". Hidden from managers.
  */
 export type RoleKey = "super" | "manager" | "all" | "instructor" | "instructorOnly";
 
@@ -161,7 +162,7 @@ export const GROUPS: GroupDef[] = [
           "Add or remove add-ons and manage per-add-on pricing",
           "Cancel the session: blocked within 48 hours (prompts to call Daniel instead)",
           "A cancelled class only becomes an open opportunity when it has students (an active booking, or an unpaid group invoice with students). A cancelled class with nobody booked is just cancelled: no emails go out and no one can claim it",
-          "When a class with students is cancelled, managers and super admins get the cancellation notice, and the open class is offered by email to staff who can teach that class type (see Teaching Tags). The person who cancelled it is left off the offer, and super admins are always included",
+          "When a class with students is cancelled, managers and super admins get the cancellation notice, and the open class is offered by email to staff who can teach that class type (set under Change Role on Staff Management). The person who cancelled it is left off the offer, and super admins are always included",
           "The Claim This Class banner (cancelled classes) and the Accept to Teach banner (customer requested classes) only show to staff who are qualified for the class type; an ACLS class cannot be claimed by someone without the ACLS tag",
           "If nobody who is qualified claims a cancelled class with students, super admins get the existing reminder at the 48 hour mark",
           "Submit to Enrollware: marks the session as submitted to the Enrollware platform",
@@ -453,7 +454,10 @@ export const GROUPS: GroupDef[] = [
         bullets: [
           "Invite a new staff member via a slide-in panel: enter their name, email, phone, and role (Instructor, Manager, or Inspector; Super Admin must be assigned afterwards)",
           "Phone is required when inviting staff: an instructor's number is printed on the booking confirmation customers receive for their classes",
-          "Change role for any existing staff member",
+          "Change Role for any existing staff member. For instructors and managers the same panel has a Can teach list of tickboxes (BLS, ACLS, PALS, Super Hero CPR) and one Save for both. ACLS and PALS also cover BLS, and every tag covers Super Hero CPR classes; the Super Hero CPR tag alone covers only those brand classes, not BLS. Instructors and managers must have at least one ticked, and someone with none saved is treated as BLS. Inspectors teach too, so they can be given tags as well, but with nothing ticked an inspector is not offered any class. The list is hidden for Super Admin, who can teach everything",
+          "A small badge next to the role shows what a person can teach once they are beyond plain BLS (for example ACLS or Super Hero CPR). These tags decide who is offered, and may claim, a cancelled class with students or an approved customer request. Tags decide, not the role: an instructor, manager, or inspector is offered a class when their tags cover it, and super admins are always offered everything. An inspector who is offered and claims a class runs it with the same class-day tools as an instructor",
+          "Only super admins can open this page today. The save that sets teaching tags is also open to managers on the server, so giving managers this page later needs no extra work. Instructors can never change their own tags",
+          "Inspectors who teach get exactly what an instructor gets: the same menu, dashboard, class-day tools, rollcall, invoices for their own classes, and payout settings and payouts. They appear in the instructor lists (new session, bulk create, new invoice, payments filter, public About page) only once at least one teaching tag is ticked for them. The Inspector role is kept for its own future capabilities",
           "Deactivate an account to revoke login access, or reactivate a deactivated account",
           "Edit Info panel, available for every staff member: set their Directory Title, an optional Directory Email, and an optional Directory Phone (the email and phone are shown on the Staff Directory page instead of their real ones, useful for keeping a personal address or number private), and tick Hide from Staff Directory for test accounts (they can still sign in and still show on this page). For instructors and super admins it also includes photo, description, credentials, and published/unpublished toggle for the public About page",
           "Filter the list by status (active/deactivated) and role; search by name",
@@ -468,25 +472,11 @@ export const GROUPS: GroupDef[] = [
         bullets: [
           "Read-only internal contact list for every active staff member, grouped by role (Super Admin, Manager, Instructor, Inspector)",
           "Each card shows name, directory title (if set), click-to-call phone, and click-to-email address (shows their Directory Email override instead of their real email when one is set)",
-          "A Teaches section lists the distinct class types (BLS, Heartsaver, etc.) that person has completed as lead instructor, so staff can see who teaches what",
+          "A Can teach line of badges shows what each instructor and manager is set up to teach (BLS, ACLS, PALS, Super Hero CPR, including what their tags cover). Super admins show All classes. Set from Change Role on Staff Management",
+          "A Has taught section lists the distinct class types (BLS, Heartsaver, etc.) that person has completed as lead instructor, so staff can see who has taught what",
           "A person with no phone number on file shows no phone line; set a Directory Phone for them from Edit Info on Staff Management (this works for owner accounts too, whose regular contact info cannot be edited)",
           "Accounts marked Hide from Staff Directory (test accounts) are left off this page",
           "Not editable here: directory titles and contact info are updated from Staff Management by a super admin",
-        ],
-      },
-      {
-        id: "teaching-tags",
-        name: "Teaching Tags",
-        url: "/admin/teaching-tags",
-        role: "manager",
-        bullets: [
-          "Lists every active instructor, manager, and super admin with the classes they can teach",
-          "Turn the ACLS switch on for anyone who can teach ACLS classes. It saves right away. ACLS also covers BLS, so no separate BLS setting is needed",
-          "Everyone can teach BLS level classes by default. A new instructor starts as BLS only",
-          "Super admins show All classes and have no switch: they can teach, be offered, and claim every class",
-          "Managers are filtered the same way as instructors: a manager without the ACLS tag is not offered, and cannot claim, an ACLS class",
-          "Tags control who gets the email and the claim button when a class with students is cancelled, and when a customer request is approved. They do not stop anyone being assigned a class by an admin",
-          "Instructors cannot change their own tags. Which class types need which tag is set on the Class Types tab in Settings (super admin)",
         ],
       },
     ],
@@ -565,7 +555,7 @@ export const GROUPS: GroupDef[] = [
         role: "manager",
         bullets: [
           "View full request details: class type, customer contact info, preferred date/time, group size, venue address, notes, and travel fee",
-          "Approve: automatically creates a linked session from the request data and redirects to it, and offers the class by email to staff who can teach that class type (an ACLS request is not offered to BLS-only instructors; super admins always get it)",
+          "Approve: automatically creates a linked session from the request data and redirects to it, and offers the class by email to staff who can teach that class type (an ACLS request is not offered to anyone whose tags do not cover it, whatever their role; super admins always get it)",
           "Reject: requires a written reason (minimum 10 characters); reason is displayed on the record",
           "If already approved, shows a direct link to the created session",
           "Convert to Team Booking: for corporate callers, opens the New Session form pre-filled with the company and contact details so you can set up a private class plus a signup link",
@@ -638,8 +628,8 @@ export const GROUPS: GroupDef[] = [
           "The sun/moon button in the top bar switches between light and dark without opening Settings. The check-in screen shown to students always stays light",
           { text: "General tab, Instructor Permissions: turn Let instructors add students without payment on or off. It is off by default. When on, an instructor can add a student to their own class without charging a card, but must type a reason that is saved on the booking. When off, instructors can only add a student by charging their card. The page shows who last changed it and when", role: "super" },
           { text: "General tab: toggle public nav pages on/off: Classes, Schedule, Merch, Blog, About, Contact", role: "super" },
-          { text: "Class Types tab: create, edit, delete, or deactivate class types; set name, description, duration, price, capacity, AHA certified flag (auto-set when a cert type is selected), linked certification type, the instructor qualification (BLS or ACLS), and eligible add-ons", role: "super" },
-          { text: "Class Types tab: the instructor qualification decides who is offered, and may claim, open classes of that type. BLS classes go to every instructor; ACLS classes only to instructors with the ACLS tag (and super admins). Any new class type with ACLS in its name should be set to ACLS: a nightly health check warns if one is not", role: "super" },
+          { text: "Class Types tab: create, edit, delete, or deactivate class types; set name, description, duration, price, capacity, AHA certified flag (auto-set when a cert type is selected), linked certification type, the instructor qualification (BLS, ACLS, PALS, or Super Hero CPR), and eligible add-ons", role: "super" },
+          { text: "Class Types tab: the instructor qualification (BLS, ACLS, PALS, or Super Hero CPR) decides who is offered, and may claim, open classes of that type. The form shows exactly which tags reach the class you picked. BLS classes reach BLS, ACLS and PALS instructors; ACLS and PALS classes only their own tag; Super Hero CPR brand classes reach anyone with any tag. Mark your own brand classes as Super Hero CPR yourself. Any class type with ACLS or PALS in its name should be set to match: a nightly health check warns if one is not", role: "super" },
           { text: "Class Types tab: renaming a class type changes the link the public class finder uses to recommend it. The finder falls back to the request form rather than breaking, but tell a developer after a rename so the course stays recommendable", role: "super" },
           { text: "Grades tab: configure preset grade values and labels used in the Grading Tool", role: "super" },
           { text: "Locations tab: create, edit, or delete training locations; set address, notes, and home-base flag", role: "manager" },

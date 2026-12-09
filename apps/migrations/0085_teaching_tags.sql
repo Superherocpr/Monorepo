@@ -4,15 +4,18 @@
 -- notifications (cancelled class reopened for claiming, customer-class-request
 -- offers) only reach people who are qualified for that class.
 --
--- Model:
---   * Every teaching staff member can teach BLS-level classes. That baseline is
---     applied in code (lib/teaching-tags.ts), so there is nothing to backfill and
---     a newly added instructor is never accidentally locked out of everything.
---   * 'acls' is an elevated tag and implies 'bls'. It is the only tag handed out
---     today; the table and CHECK are shaped so another tag (e.g. PALS) is a data
---     change plus one constraint edit, not a redesign.
+-- Model (the rules live in lib/teaching-tags.ts; this file only stores the data):
+--   * Tags: 'bls', 'acls', 'pals', 'super'. Tags are explicit: what is ticked,
+--     plus what those tags cover, is what someone can teach.
+--   * Coverage: acls and pals also cover bls; every tag covers the Super Hero CPR
+--     brand classes ('super'); 'super' covers ONLY those, not even BLS.
+--   * A person with no rows is treated as 'bls' in code, so nothing needs
+--     backfilling and a newly added instructor is never locked out.
 --   * class_types.required_tag says which tag a class type needs. A session
---     inherits it from its class type.
+--     inherits it from its class type. Which class types are Super Hero CPR
+--     brand classes is set by staff in Settings > Class Types (none are set here).
+--   * A new tag later means: loosen the two CHECK constraints below in a new
+--     migration and add it to lib/teaching-tags.ts. Nothing else.
 --
 -- Why a separate table and NOT a column on profiles: `profiles` currently lets
 -- any signed-in user update their own row, column-unrestricted (THREAT-071).
@@ -32,7 +35,7 @@ CREATE TABLE IF NOT EXISTS instructor_teaching_tags (
   granted_by  uuid        REFERENCES profiles(id) ON DELETE SET NULL,
   granted_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (profile_id, tag),
-  CONSTRAINT instructor_teaching_tags_tag_check CHECK (tag IN ('bls', 'acls'))
+  CONSTRAINT instructor_teaching_tags_tag_check CHECK (tag IN ('bls', 'acls', 'pals', 'super'))
 );
 
 ALTER TABLE instructor_teaching_tags ENABLE ROW LEVEL SECURITY;
@@ -52,23 +55,28 @@ ALTER TABLE class_types
 ALTER TABLE class_types
   DROP CONSTRAINT IF EXISTS class_types_required_tag_check;
 ALTER TABLE class_types
-  ADD CONSTRAINT class_types_required_tag_check CHECK (required_tag IN ('bls', 'acls'));
+  ADD CONSTRAINT class_types_required_tag_check CHECK (required_tag IN ('bls', 'acls', 'pals', 'super'));
 
 -- Every ACLS-level type needs an ACLS instructor: ACLS Renewals, HeartCode ACLS
 -- (Skills Assessment), and the currently inactive ACLS EP and ACLS EP Instructor.
--- Matched by name so staging and production (whose seed names differ slightly)
--- both land correctly. PALS and PEARS are intentionally left at 'bls' for now;
--- they get their own tag when those classes are reactivated.
+-- PALS types (both currently inactive) need a PALS instructor. Matched by name so
+-- staging and production (whose seed names differ slightly) both land correctly.
+-- PEARS is left at 'bls' until someone asks for it. Super Hero CPR brand classes
+-- are NOT set here: staff mark those themselves in Settings > Class Types.
 UPDATE class_types
    SET required_tag = 'acls'
  WHERE name ILIKE '%ACLS%';
 
+UPDATE class_types
+   SET required_tag = 'pals'
+ WHERE name ILIKE '%PALS%';
+
 -- ---------------------------------------------------------------------------
--- 3. Health check #19 (acls_class_type_not_acls_tagged)
+-- 3. Health check #19 (class_type_qualification_mismatch)
 -- ---------------------------------------------------------------------------
 -- Nightly canary signal for this feature (CLAUDE.md rule 6): fails loudly if an
--- ACLS class type is ever left requiring only BLS, which would offer ACLS classes
--- to unqualified instructors. `create or replace` needs the whole body, so the
+-- ACLS or PALS class type is ever left requiring a lower tag, which would offer
+-- those classes to unqualified instructors. `create or replace` needs the whole body, so the
 -- function below is migration 0084's verbatim plus check #19 at the end. Apply
 -- 0084 first, or 0084 would overwrite this and drop the new check.
 
@@ -385,21 +393,21 @@ as $$
 
   union all
 
-  -- 19. ACLS-level class types that do not require the ACLS teaching tag.
+  -- 19. ACLS and PALS class types that do not require the matching teaching tag.
   --     Open classes (cancelled ones reopened for claiming, customer-class-request
   --     offers) are only offered to staff holding the class type's required tag.
-  --     A class type with ACLS in its name that still requires 'bls' would be
-  --     offered to, and claimable by, instructors who are not qualified to teach
-  --     it. A row here means a class type was added or edited without setting its
-  --     instructor qualification (Settings > Class Types).
+  --     A class type with ACLS or PALS in its name that still requires a lower tag
+  --     would be offered to, and claimable by, instructors who are not qualified
+  --     to teach it. A row here means a class type was added or edited without
+  --     setting its instructor qualification (Settings > Class Types).
   select
-    'acls_class_type_not_acls_tagged',
+    'class_type_qualification_mismatch',
     'warning',
     count(*),
-    'Class types with ACLS in the name whose required_tag is not acls'
+    'Class types with ACLS or PALS in the name whose required_tag is not acls or pals'
   from class_types
-  where name ilike '%ACLS%'
-    and required_tag <> 'acls'
+  where (name ilike '%ACLS%' and required_tag <> 'acls')
+     or (name ilike '%PALS%' and required_tag <> 'pals')
 
 $$;
 
