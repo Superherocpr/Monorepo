@@ -33,7 +33,7 @@ export default async function SettingsPage() {
   return (
     <div>
       <SettingsPageHeader />
-      <SettingsClient profile={profile} userId={user.id} />
+      <SettingsClient profile={profile} />
     </div>
   );
 }

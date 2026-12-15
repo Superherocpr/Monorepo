@@ -5,7 +5,7 @@
  * Saves the PayPal email address where instructor payouts should be sent.
  */
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
 
@@ -41,8 +41,10 @@ export async function PATCH(request: Request) {
   if ("error" in authResult) return authResult.error;
   const { actor } = authResult;
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  // Service-role write scoped to the verified caller's own id (browser sessions
+  // hold no write access to profiles, THREAT-071).
+  const admin = await createAdminClient();
+  const { error } = await admin
     .from("profiles")
     .update({ paypal_payout_email: paypalPayoutEmail })
     .eq("id", actor.user.id);

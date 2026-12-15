@@ -39,8 +39,8 @@ export function generateAccessCode(): string {
  * Side effect: updates profiles.daily_access_code, access_code_generated_at,
  * and updated_at for `userId`.
  *
- * @param supabase - any Supabase client allowed to update the row (the
- *   user's own authenticated client under RLS, or the admin client)
+ * @param supabase - the service-role (admin) client; browser and session
+ *   clients hold no write access to profiles (THREAT-071)
  * @param userId - profile id to assign the code to
  * @returns { data: { code, generatedAt }, error: null } on success,
  *          { data: null, error } after MAX_ATTEMPTS failures or a

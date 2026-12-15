@@ -6,7 +6,7 @@
  * bio_published is intentionally excluded — only admins control publishing via /api/staff/[id]/bio.
  */
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
 
@@ -46,9 +46,11 @@ export async function PATCH(request: Request): Promise<Response> {
     return Response.json({ success: false, error: "No fields provided to update." }, { status: 400 });
   }
 
-  // Use the session client — the user updates their own row, which RLS permits.
-  const supabase = await createClient();
-  const { error } = await supabase
+  // Service-role write scoped to the verified caller's own id. Browser sessions
+  // hold no write access to profiles (THREAT-071), and the column list above is
+  // the allowlist, so no other column can be reached through this route.
+  const admin = await createAdminClient();
+  const { error } = await admin
     .from("profiles")
     .update(update)
     .eq("id", actor.user.id);

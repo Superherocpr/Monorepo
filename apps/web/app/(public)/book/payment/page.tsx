@@ -242,43 +242,48 @@ export default function BookPaymentPage(): ReactElement {
     }
 
     setAccountLoading(true);
-    const supabase = createClient();
 
-    const { data: authData, error: authError } = await supabase.auth.signUp({
+    // The server creates the auth user and the profile row (browser sessions
+    // cannot write to profiles, THREAT-071) and sends the welcome email. Then
+    // the browser signs in so the booking continues under the new session.
+    let registerError: string | null = null;
+    try {
+      const registerRes = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName: customerDetails.firstName,
+          lastName: customerDetails.lastName,
+          email: customerDetails.email,
+          phone: customerDetails.phone,
+          password,
+        }),
+      });
+      if (!registerRes.ok) {
+        const registerJson = (await registerRes.json().catch(() => null)) as { error?: string } | null;
+        registerError = registerJson?.error ?? "Failed to create account. Please try again.";
+      }
+    } catch {
+      registerError = "Failed to create account. Please try again.";
+    }
+
+    if (registerError) {
+      setAccountError(registerError);
+      setAccountLoading(false);
+      return;
+    }
+
+    const supabase = createClient();
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
       email: customerDetails.email,
       password,
     });
 
     if (authError || !authData.user) {
-      setAccountError(authError?.message ?? "Failed to create account. Please try again.");
+      setAccountError("Your account was created but we couldn't sign you in. Please sign in to continue.");
       setAccountLoading(false);
       return;
     }
-
-    // Insert profile — address fields are nullable so we omit them here.
-    const { error: profileError } = await supabase
-      .from("profiles")
-      .insert({
-        id: authData.user.id,
-        first_name: customerDetails.firstName,
-        last_name: customerDetails.lastName,
-        email: customerDetails.email,
-        phone: customerDetails.phone,
-        role: "customer",
-      });
-
-    if (profileError) {
-      setAccountError("Account created but we couldn't save your details. Please contact support.");
-      setAccountLoading(false);
-      return;
-    }
-
-    // Send welcome email (best-effort — don't block on failure).
-    fetch("/api/emails/welcome", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ firstName: customerDetails.firstName, email: customerDetails.email }),
-    }).catch(() => {});
 
     setBookingStore({ customerId: authData.user.id });
     setCustomerId(authData.user.id);

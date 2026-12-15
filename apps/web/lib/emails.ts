@@ -57,7 +57,7 @@ export interface EmailContent {
 
 /**
  * Sent to a newly created customer after they create an account in the booking flow.
- * Triggered by: POST /api/emails/welcome
+ * Triggered by: POST /api/auth/register
  * @param firstName - The customer's first name.
  */
 export function welcomeEmail({ firstName }: { firstName: string }): EmailContent {

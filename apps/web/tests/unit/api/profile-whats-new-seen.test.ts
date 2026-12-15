@@ -12,13 +12,13 @@ import { POST } from "@/app/api/profile/whats-new-seen/route";
 import { CHANGELOG } from "@/content/changelog";
 import { latestVersion } from "@/lib/changelog";
 
-vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({ createAdminClient: vi.fn() }));
 vi.mock("@/lib/auth/effective-role", () => ({
   requireApiRole: vi.fn(),
   STAFF_ROLES: ["instructor", "manager", "super_admin", "inspector"],
 }));
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 
 const updateMock = vi.fn();
@@ -27,7 +27,7 @@ const eqMock = vi.fn();
 function stubSupabase(error: unknown = null): void {
   eqMock.mockResolvedValue({ error });
   updateMock.mockReturnValue({ eq: eqMock });
-  vi.mocked(createClient).mockResolvedValue({
+  vi.mocked(createAdminClient).mockResolvedValue({
     from: () => ({ update: updateMock }),
   } as never);
 }

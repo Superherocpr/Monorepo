@@ -31,7 +31,6 @@ import { join } from "node:path";
 const EXPECTED_SEND_SITES: Record<string, string> = {
   // ── Account lifecycle ──────────────────────────────────────────────────────
   "auth/register:welcome": "app/api/auth/register/route.ts",
-  "emails/welcome": "app/api/emails/welcome/route.ts",
   "auth/reset-password": "app/api/auth/reset-password/route.ts",
   "account/archive": "app/api/account/archive/route.ts",
   "customers/create:setup": "app/api/customers/create/route.ts",

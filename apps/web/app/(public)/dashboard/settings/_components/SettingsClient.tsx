@@ -33,7 +33,6 @@ interface SettingsProfile {
 
 interface SettingsClientProps {
   profile: SettingsProfile;
-  userId: string;
 }
 
 /** Calculates password strength for the new password field. */
@@ -75,10 +74,7 @@ const inputClass =
 const labelClass = "text-sm font-medium text-gray-700";
 
 /** Renders all account settings sections with full client-side interactivity. */
-export default function SettingsClient({
-  profile,
-  userId,
-}: SettingsClientProps) {
+export default function SettingsClient({ profile }: SettingsClientProps) {
   const router = useRouter();
   const supabase = createClient();
 
@@ -277,22 +273,25 @@ export default function SettingsClient({
           throw new Error("New passwords do not match.");
       }
 
-      // Update profile fields in DB
-      const { error: profileError } = await supabase
-        .from("profiles")
-        .update({
+      // Update profile fields. Browser sessions cannot write to profiles
+      // (THREAT-071), so this goes through a route that only accepts these fields.
+      const profileRes = await fetch("/api/account/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           first_name: form.firstName,
           last_name: form.lastName,
-          phone: form.phone || null,
-          address: form.address || null,
-          city: form.city || null,
-          state: form.state || null,
-          zip: form.zip || null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", userId);
-
-      if (profileError) throw new Error("Failed to update profile.");
+          phone: form.phone,
+          address: form.address,
+          city: form.city,
+          state: form.state,
+          zip: form.zip,
+        }),
+      });
+      if (!profileRes.ok) {
+        const profileJson = (await profileRes.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(profileJson?.error ?? "Failed to update profile.");
+      }
 
       // Update email if it changed — Supabase sends a confirmation email automatically
       if (form.email !== savedForm.email) {

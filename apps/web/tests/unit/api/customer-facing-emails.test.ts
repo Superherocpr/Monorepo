@@ -57,11 +57,17 @@ beforeEach(() => {
 });
 
 describe("POST /api/account/archive", () => {
-  /** Signed-in client whose profile read returns `profile`. */
+  /**
+   * Signed-in session client (identity only) plus an admin client whose profile
+   * read returns `profile`. Browser sessions cannot write profiles (THREAT-071),
+   * so the archive write goes through the admin client.
+   */
   function mockSignedIn(profile: unknown, updateError: unknown = null) {
     let call = 0;
     (createClient as ReturnType<typeof vi.fn>).mockResolvedValue({
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: USER_ID } } }) },
+    });
+    (createAdminClient as ReturnType<typeof vi.fn>).mockResolvedValue({
       from: vi.fn(() => {
         call += 1;
         // 1st: the profile read. 2nd: the archiving update.

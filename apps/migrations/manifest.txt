@@ -93,4 +93,5 @@
 0083_instructor_free_add.sql
 0084_team_booking_dismiss_invoice.sql
 0085_teaching_tags.sql
+0086_lock_profiles_writes.sql
 replace-user-uuid.sql

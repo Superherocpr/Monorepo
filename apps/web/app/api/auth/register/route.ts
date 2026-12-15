@@ -1,6 +1,8 @@
 /**
  * POST /api/auth/register
- * Called by: RequestClassWizard — "Create Account & Submit Request" flow
+ * Called by: RequestClassWizard ("Create Account & Submit Request"), the booking
+ * payment page, and the team signup page. Browser sessions cannot write to
+ * profiles (THREAT-071), so every self-service signup goes through here.
  * Auth: none — public self-registration endpoint
  * Creates a Supabase auth user (email pre-confirmed), inserts a customer
  * profile, and sends the branded welcome email via Resend. Uses the admin
@@ -11,22 +13,39 @@
  * - Duplicate email check prevents re-registration of existing accounts.
  * - Password is passed through to Supabase and never stored by this server.
  * - Role is hardcoded to "customer" — callers cannot self-assign any other role.
- * - Rate-limiting is handled at the Supabase auth layer.
+ * - IP-rate-limited here. The admin createUser call is NOT covered by Supabase's
+ *   own auth throttling, and each success sends a welcome email, so an open
+ *   endpoint could be used to mass-create accounts or mail arbitrary addresses.
  */
 
 import { NextResponse } from "next/server";
 import { sendEmail } from "@/lib/send-email";
 import { createAdminClient } from "@/lib/supabase/server";
 import { welcomeEmail } from "@/lib/emails";
+import { createRateLimiter, getClientIp } from "@/lib/rate-limit";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
+ * 20 signups per IP per hour. A class or office signing up together shares one
+ * IP, so this leaves headroom for a group while making bulk creation from one
+ * machine impractical.
+ */
+const allowRegister = createRateLimiter({ max: 20, windowMs: 60 * 60 * 1000 });
+
+/**
  * Registers a new customer account.
- * @param request - POST body: { firstName, lastName, email, password, phone? }
+ * @param request - POST body: { firstName, lastName, email, phone, password }
  * @returns 200 { success: true } on success, or an error response.
  */
 export async function POST(request: Request): Promise<Response> {
+  if (!allowRegister(getClientIp(request))) {
+    return NextResponse.json(
+      { success: false, error: "Too many attempts. Please try again later." },
+      { status: 429 }
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();
