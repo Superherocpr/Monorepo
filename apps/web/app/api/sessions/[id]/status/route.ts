@@ -10,7 +10,7 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { NextResponse } from "next/server";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { TEACHING_ROLES, isInstructorLevel } from "@/lib/auth/view-as-constants";
 
 /**
  * Valid status transitions — only forward movement is allowed via this route.
@@ -65,7 +65,7 @@ export async function PATCH(
   }
 
   // ── Authorization: instructors may only update their own sessions ──────────
-  if (actor.effectiveRole === "instructor" && session.instructor_id !== actor.user.id) {
+  if (isInstructorLevel(actor.effectiveRole) && session.instructor_id !== actor.user.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

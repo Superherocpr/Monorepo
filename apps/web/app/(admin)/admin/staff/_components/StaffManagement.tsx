@@ -16,6 +16,7 @@ import StaffList from "./StaffList";
 import InvitePanel from "./InvitePanel";
 import BioEditPanel from "./BioEditPanel";
 import type { UserRole } from "@/types/users";
+import type { TeachingTag } from "@/lib/teaching-tags";
 
 /** A staff member as returned by the server component's Supabase query. */
 export interface StaffMember {
@@ -48,6 +49,11 @@ export interface StaffMember {
   directory_phone: string | null;
   /** When true, this account is omitted from the Staff Directory page. */
   hide_from_directory: boolean;
+  /**
+   * Teaching tags saved for this person (lib/teaching-tags.ts). Empty means none saved,
+   * which the app treats as BLS. Only loaded for instructors and managers.
+   */
+  teaching_tags: TeachingTag[];
 }
 
 interface StaffManagementProps {

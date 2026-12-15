@@ -29,7 +29,7 @@ export const TOURS: TourDefinition[] = [
     title: "Submit a Class Session for Approval",
     description:
       "Walks you through creating a new class session, step by step, from picking a class type to sending it in for approval.",
-    roles: ["instructor", "manager", "super_admin"],
+    roles: ["instructor", "manager", "super_admin", "inspector"],
     href: "/admin/sessions/new?tour=create-session",
   },
   {
@@ -37,7 +37,7 @@ export const TOURS: TourDefinition[] = [
     title: "Create a Team or Corporate Booking",
     description:
       "Walks you through setting up a private class for a company, from entering their contact details to sending the signup link.",
-    roles: ["instructor", "manager", "super_admin"],
+    roles: ["instructor", "manager", "super_admin", "inspector"],
     href: "/admin/sessions/new?team=1&tour=team-booking",
   },
   {
@@ -45,7 +45,7 @@ export const TOURS: TourDefinition[] = [
     title: "Add a Student to a Class",
     description:
       'Click into any class session, then use "Need help?" on that page to walk through searching for a student and adding them.',
-    roles: ["instructor", "manager", "super_admin"],
+    roles: ["instructor", "manager", "super_admin", "inspector"],
     href: "/admin/sessions",
   },
 ];

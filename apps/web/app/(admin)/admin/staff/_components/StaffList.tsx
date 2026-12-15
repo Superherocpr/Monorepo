@@ -3,7 +3,8 @@
 /**
  * StaffList component
  * Renders filtered staff as a table on desktop and cards on mobile.
- * Handles inline role-change, deactivate/reactivate, edit-contact (email + phone),
+ * Handles inline role-change (which also edits what an instructor or manager can
+ * teach: their teaching tags), deactivate/reactivate, edit-contact (email + phone),
  * and permanent account deletion confirmation UIs.
  * All mutations call the /api/staff/[id]/* routes and report results via callbacks.
  * Used by: StaffManagement
@@ -14,6 +15,15 @@ import { Users } from "lucide-react";
 import type { StaffMember } from "./StaffManagement";
 import type { UserRole } from "@/types/users";
 import { isTeachingRole } from "@/lib/auth/view-as-constants";
+import {
+  TEACHING_TAGS,
+  TEACHING_TAG_LABELS,
+  TEACHING_TAG_DESCRIPTIONS,
+  displayTagsFor,
+  isTaggableRole,
+  requiresAtLeastOneTag,
+  type TeachingTag,
+} from "@/lib/teaching-tags";
 
 interface StaffListProps {
   staff: StaffMember[];
@@ -52,6 +62,15 @@ const STAFF_ROLES: Array<{ value: Exclude<UserRole, "customer">; label: string }
   { value: "super_admin", label: "Super Admin" },
   { value: "inspector", label: "Inspector" },
 ];
+
+/**
+ * Whether two tag lists hold the same tags, ignoring order.
+ * @param a - First list.
+ * @param b - Second list.
+ */
+function sameTags(a: readonly TeachingTag[], b: readonly TeachingTag[]): boolean {
+  return a.length === b.length && a.every((tag) => b.includes(tag));
+}
 
 /** Formats a timestamp as "Mon YYYY" (e.g. "Jan 2024"). */
 function formatJoinDate(createdAt: string): string {
@@ -92,6 +111,8 @@ const StaffList: React.FC<StaffListProps> = ({
   const [changingRoleFor, setChangingRoleFor] = useState<string | null>(null);
   // The selected role value in the change-role dropdown
   const [newRole, setNewRole] = useState<Exclude<UserRole, "customer">>("instructor");
+  // The teaching tags ticked in the change-role panel (only used for instructors and managers)
+  const [tagDraft, setTagDraft] = useState<TeachingTag[]>([]);
   // Track which row has the deactivate confirmation open
   const [deactivatingFor, setDeactivatingFor] = useState<string | null>(null);
   // Track which row has the edit-contact form open
@@ -107,34 +128,76 @@ const StaffList: React.FC<StaffListProps> = ({
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
 
   /**
-   * Sends a PATCH request to update a staff member's role.
-   * Shows a note about payment account setup if changing to instructor.
-   * @param staffId - The target staff member's profile ID.
-   * @param targetRole - The new role to assign.
+   * Saves the Change Role panel: the role and, for instructors and managers, what
+   * they can teach (teaching tags). Only what actually changed is sent. The role is
+   * saved first; if that fails the tags are not touched.
+   * Side effects: PATCH /api/staff/[id]/role and/or PUT /api/staff/[id]/teaching-tags,
+   * then a list refresh via onSuccess.
+   * @param member - The staff member being edited.
+   * @param targetRole - The role selected in the panel.
    */
-  async function handleRoleChange(
-    staffId: string,
+  async function handleSaveRoleAndTags(
+    member: StaffMember,
     targetRole: Exclude<UserRole, "customer">
   ) {
+    const staffId = member.id;
+    const roleChanged = targetRole !== member.role;
+    const tagsApply = isTaggableRole(targetRole);
+    // Compared against what the TARGET role would show, because the BLS default applies
+    // to instructors and managers but not to inspectors.
+    const tagsChanged =
+      tagsApply && !sameTags(tagDraft, displayTagsFor(targetRole, member.teaching_tags));
+
+    // Instructors and managers need at least one tag (they default to BLS otherwise).
+    // An inspector may have none, which means they do not teach.
+    if (requiresAtLeastOneTag(targetRole) && tagDraft.length === 0) {
+      onError("Choose at least one thing this person can teach.");
+      return;
+    }
+    if (!roleChanged && !tagsChanged) {
+      setChangingRoleFor(null);
+      return;
+    }
+
     setLoadingAction(staffId);
     try {
-      const res = await fetch(`/api/staff/${staffId}/role`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: targetRole }),
-      });
-      const data: { success: boolean; error?: string } = await res.json();
-      if (!res.ok || !data.success) {
-        onError(data.error ?? "Failed to update role.");
-      } else {
-        setChangingRoleFor(null);
-        // Every teaching role is paid for the classes it teaches, so a move into
-        // any of them (including manager) needs a payout email on file.
-        const note = isTeachingRole(targetRole)
-          ? " Remind them to add their PayPal payout email under Payout Settings."
-          : "";
-        onSuccess(`Role updated to ${ROLE_LABELS[targetRole]}.${note}`);
+      if (roleChanged) {
+        const res = await fetch(`/api/staff/${staffId}/role`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: targetRole }),
+        });
+        const data: { success: boolean; error?: string } = await res.json();
+        if (!res.ok || !data.success) {
+          onError(data.error ?? "Failed to update role.");
+          return;
+        }
       }
+
+      if (tagsChanged) {
+        const res = await fetch(`/api/staff/${staffId}/teaching-tags`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tags: tagDraft }),
+        });
+        if (!res.ok) {
+          const data: { error?: string } | null = await res.json().catch(() => null);
+          const reason = data?.error ?? "Failed to update what they can teach.";
+          onError(roleChanged ? `Role updated, but the teaching tags were not saved. ${reason}` : reason);
+          return;
+        }
+      }
+
+      setChangingRoleFor(null);
+      const parts: string[] = [];
+      if (roleChanged) parts.push(`Role updated to ${ROLE_LABELS[targetRole]}.`);
+      if (tagsChanged) parts.push("What they can teach was updated.");
+      // Every teaching role is paid for the classes it teaches, so a move into
+      // any of them (including manager) needs a payout email on file.
+      if (roleChanged && isTeachingRole(targetRole)) {
+        parts.push("Remind them to add their PayPal payout email under Payout Settings.");
+      }
+      onSuccess(parts.join(" "));
     } catch {
       onError("Something went wrong. Please try again.");
     } finally {
@@ -221,12 +284,18 @@ const StaffList: React.FC<StaffListProps> = ({
     if (isSelf) return null;
 
     return isChangingRole ? (
-      <div className="w-full flex items-center gap-2 flex-wrap">
+      <div className="w-full space-y-2">
         <select
           value={newRole}
-          onChange={(e) =>
-            setNewRole(e.target.value as Exclude<UserRole, "customer">)
-          }
+          onChange={(e) => {
+            const role = e.target.value as Exclude<UserRole, "customer">;
+            setNewRole(role);
+            // Moving from inspector (may have none ticked) to a role that needs one:
+            // start from the BLS default instead of an empty, un-savable list.
+            if (requiresAtLeastOneTag(role) && tagDraft.length === 0) {
+              setTagDraft(["bls"]);
+            }
+          }}
           aria-label={`Change role for ${fullName}`}
           className="border border-gray-300 rounded-lg px-2 py-1 text-xs text-gray-900 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
         >
@@ -236,25 +305,63 @@ const StaffList: React.FC<StaffListProps> = ({
             </option>
           ))}
         </select>
-        <button
-          onClick={() => handleRoleChange(member.id, newRole)}
-          disabled={isLoading}
-          className="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-2.5 py-1 rounded-lg disabled:opacity-50 transition-colors"
-        >
-          {isLoading ? "Saving…" : "Save Role"}
-        </button>
-        <button
-          onClick={() => setChangingRoleFor(null)}
-          disabled={isLoading}
-          className="text-xs text-gray-500 hover:text-gray-700 px-2 py-1"
-        >
-          Cancel
-        </button>
+
+        {/* What they can teach: for instructors, managers and inspectors (inspectors may
+            also teach). Super admins can teach everything, so they have no tags. */}
+        {isTaggableRole(newRole) && (
+          <fieldset className="rounded-lg border border-gray-200 bg-gray-50 p-2">
+            <legend className="px-1 text-xs font-semibold text-gray-700">Can teach</legend>
+            <div className="space-y-1">
+              {TEACHING_TAGS.map((tag) => (
+                <label key={tag} className="flex items-start gap-2 text-xs text-gray-800">
+                  <input
+                    type="checkbox"
+                    checked={tagDraft.includes(tag)}
+                    disabled={isLoading}
+                    onChange={(e) =>
+                      setTagDraft((prev) =>
+                        e.target.checked ? [...prev, tag] : prev.filter((t) => t !== tag)
+                      )
+                    }
+                    className="mt-0.5 h-3.5 w-3.5 rounded border-gray-300 text-red-600 focus:ring-red-500"
+                  />
+                  <span>
+                    <span className="font-medium">{TEACHING_TAG_LABELS[tag]}</span>
+                    <span className="text-gray-500"> {TEACHING_TAG_DESCRIPTIONS[tag]}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-1.5 text-xs text-gray-500">
+              Every tag also covers Super Hero CPR classes, except Super Hero CPR itself, which
+              covers only those.
+              {newRole === "inspector" && " Leave all unticked if this inspector does not teach."}
+            </p>
+          </fieldset>
+        )}
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => handleSaveRoleAndTags(member, newRole)}
+            disabled={isLoading}
+            className="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-2.5 py-1 rounded-lg disabled:opacity-50 transition-colors"
+          >
+            {isLoading ? "Saving…" : "Save"}
+          </button>
+          <button
+            onClick={() => setChangingRoleFor(null)}
+            disabled={isLoading}
+            className="text-xs text-gray-500 hover:text-gray-700 px-2 py-1"
+          >
+            Cancel
+          </button>
+        </div>
       </div>
     ) : (
       <button
         onClick={() => {
           setNewRole(member.role);
+          setTagDraft(displayTagsFor(member.role, member.teaching_tags));
           setChangingRoleFor(member.id);
           setDeactivatingFor(null);
         }}
@@ -262,6 +369,33 @@ const StaffList: React.FC<StaffListProps> = ({
       >
         Change Role
       </button>
+    );
+  }
+
+  /**
+   * Small badges next to the role badge showing what an instructor or manager is
+   * set up to teach. Hidden for anyone on the default (BLS only) so most rows stay
+   * clean; shows ACLS, PALS and Super Hero CPR as they are given out.
+   * @param member - The staff member row.
+   */
+  function renderTagBadges(member: StaffMember) {
+    if (!isTaggableRole(member.role)) return null;
+    const tags = displayTagsFor(member.role, member.teaching_tags);
+    // Instructors and managers on the BLS default stay clean; an inspector shows
+    // whatever has been ticked for them, including BLS.
+    if (tags.length === 0 || (member.role !== "inspector" && sameTags(tags, ["bls"]))) return null;
+    return (
+      <>
+        {tags.map((tag) => (
+          <span
+            key={tag}
+            title={`Can teach: ${TEACHING_TAG_DESCRIPTIONS[tag]}`}
+            className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700"
+          >
+            {TEACHING_TAG_LABELS[tag]}
+          </span>
+        ))}
+      </>
     );
   }
 
@@ -661,11 +795,14 @@ const StaffList: React.FC<StaffListProps> = ({
                     </div>
                   </td>
                   <td className="px-5 py-4">
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${ROLE_BADGE_CLASSES[member.role]}`}
-                    >
-                      {ROLE_LABELS[member.role]}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${ROLE_BADGE_CLASSES[member.role]}`}
+                      >
+                        {ROLE_LABELS[member.role]}
+                      </span>
+                      {renderTagBadges(member)}
+                    </div>
                   </td>
                   <td className="px-5 py-4">
                     {member.deactivated ? (
@@ -729,6 +866,7 @@ const StaffList: React.FC<StaffListProps> = ({
                   >
                     {ROLE_LABELS[member.role]}
                   </span>
+                  {renderTagBadges(member)}
                   {member.deactivated ? (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
                       Deactivated

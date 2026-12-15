@@ -15,6 +15,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import ClassTypePanel from "./ClassTypePanel";
+import { TEACHING_TAG_LABELS } from "@/lib/teaching-tags";
 import ClassTypeImportPanel from "./ClassTypeImportPanel";
 import AddonPanel from "./AddonPanel";
 import InstructorFreeAddToggle from "./InstructorFreeAddToggle";
@@ -947,6 +948,11 @@ const SettingsClient: React.FC<SettingsClientProps> = ({
                         {ct.is_aha && (
                           <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
                             AHA
+                          </span>
+                        )}
+                        {ct.required_tag !== "bls" && (
+                          <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-700">
+                            Requires {TEACHING_TAG_LABELS[ct.required_tag]}
                           </span>
                         )}
                         {ct.active ? (

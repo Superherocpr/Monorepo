@@ -7,8 +7,9 @@
  * Read-only internal contact list: name, role, phone and email (each with a
  * directory_phone / directory_email override that replaces the real value
  * when set), and the
- * distinct class types each person has completed as lead instructor, for
- * every active staff member, grouped by role. Editing (including each
+ * distinct class types each person has completed as lead instructor, and what
+ * each person can teach (their teaching tags: BLS, ACLS, PALS, Super Hero CPR;
+ * super admins show All classes), for every active staff member, grouped by role. Editing (including each
  * person's directory title/email) happens on /admin/staff, super_admin only.
  */
 
@@ -18,10 +19,17 @@ import { getAdminActor } from "@/lib/auth/effective-role";
 import {
   groupStaffByRole,
   buildClassesTaughtMap,
+  resolveCanTeach,
   resolveDirectoryEmail,
   resolveDirectoryPhone,
   type DirectoryMember,
 } from "@/lib/staff-directory";
+import {
+  isTaggableRole,
+  loadTeachingTags,
+  TEACHING_TAG_LABELS,
+  TEACHING_TAG_DESCRIPTIONS,
+} from "@/lib/teaching-tags";
 
 export const metadata = { title: "Staff Directory" };
 
@@ -81,9 +89,17 @@ export default async function StaffDirectoryPage() {
     }
   }
 
+  // Teaching tags apply to instructors, managers and inspectors (inspectors may
+  // also teach); super admins show "All classes".
+  const tagsByProfile = await loadTeachingTags(
+    admin,
+    (data ?? []).filter((row) => isTaggableRole(row.role)).map((row) => row.id)
+  );
+
   const members: DirectoryMember[] = (data ?? []).map((row) => ({
     ...row,
     classesTaught: classesTaughtMap[row.id] ?? [],
+    canTeach: resolveCanTeach(row.role, tagsByProfile.get(row.id) ?? []),
   })) as DirectoryMember[];
 
   const groups = groupStaffByRole(members);
@@ -118,6 +134,29 @@ export default async function StaffDirectoryPage() {
                 {member.directory_title && (
                   <p className="text-sm text-gray-500 mt-0.5">{member.directory_title}</p>
                 )}
+                {member.canTeach === "all" ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-semibold text-gray-500">Can teach</span>
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">
+                      All classes
+                    </span>
+                  </div>
+                ) : (
+                  member.canTeach.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-semibold text-gray-500">Can teach</span>
+                      {member.canTeach.map((tag) => (
+                        <span
+                          key={tag}
+                          title={TEACHING_TAG_DESCRIPTIONS[tag]}
+                          className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700"
+                        >
+                          {TEACHING_TAG_LABELS[tag]}
+                        </span>
+                      ))}
+                    </div>
+                  )
+                )}
                 <div className="mt-3 space-y-1 text-sm">
                   {resolveDirectoryPhone(member) && (
                     <a
@@ -136,7 +175,7 @@ export default async function StaffDirectoryPage() {
                 </div>
                 {member.classesTaught.length > 0 && (
                   <div className="mt-3 pt-3 border-t border-gray-100">
-                    <p className="text-xs font-semibold text-gray-500 mb-1.5">Teaches</p>
+                    <p className="text-xs font-semibold text-gray-500 mb-1.5">Has taught</p>
                     <div className="flex flex-wrap gap-1.5">
                       {member.classesTaught.map((className) => (
                         <span

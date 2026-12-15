@@ -301,6 +301,17 @@ describe("POST /api/sessions/[id]/charge-and-book", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  test("forbids an inspector who teaches from charging into another instructor's class, like an instructor", async () => {
+    mockActor("inspector", OTHER_INSTRUCTOR_ID);
+    const { rpc } = mockAdminClient();
+
+    const res = await POST(makeRequest(baseBody), params());
+
+    expect(res.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   test("allows a manager to charge into a class they don't teach", async () => {
     mockActor("manager", OTHER_INSTRUCTOR_ID);
     const { rpc } = mockAdminClient();

@@ -11,7 +11,7 @@
  */
 
 import type { UserRole } from "@/types/users";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { INSTRUCTOR_LEVEL_ROLES, TEACHING_ROLES } from "@/lib/auth/view-as-constants";
 
 /** One sidebar link. */
 export interface NavItem {
@@ -66,7 +66,7 @@ export const NAV_ITEMS: NavItem[] = [
   // Everything a teaching role needs for the classes they teach themselves. An
   // instructor's sessions list is already scoped to their own classes; managers
   // and super admins see every class there, so their link carries ?mine=1.
-  { label: "My Class Sessions", href: "/admin/sessions", roles: ["instructor"] },
+  { label: "My Class Sessions", href: "/admin/sessions", roles: INSTRUCTOR_LEVEL_ROLES },
   {
     label: "My Class Sessions",
     href: "/admin/sessions?mine=1",
@@ -180,19 +180,19 @@ export const NAV_ITEMS: NavItem[] = [
   {
     label: "Settings",
     href: "/admin/settings",
-    roles: ["instructor", "manager", "super_admin"],
+    roles: TEACHING_ROLES,
     section: "Team",
     sectionByRole: FLAT_FOR_PLAIN_ROLES,
   },
   { label: "Staff", href: "/admin/staff", roles: ["super_admin"], section: "Team" },
 
-  // ── Payroll (instructors only) ─────────────────────────────────────────────
+  // ── Payroll (instructors and inspectors who teach) ─────────────────────────
   // Managers and super admins have Payout Settings under My Teaching; instructors
-  // keep their original separate Payroll section at the bottom.
+  // (and inspectors, who teach too) keep a separate Payroll section at the bottom.
   {
     label: "Payout Settings",
     href: "/admin/profile/payment",
-    roles: ["instructor"],
+    roles: INSTRUCTOR_LEVEL_ROLES,
     section: "Payroll",
   },
 ];

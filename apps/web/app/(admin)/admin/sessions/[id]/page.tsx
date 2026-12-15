@@ -5,10 +5,12 @@
  * Auth guard is provided by app/(admin)/layout.tsx.
  */
 
+import { isInstructorLevel } from "@/lib/auth/view-as-constants";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
 import { isInstructorFreeAddEnabled } from "@/lib/instructor-free-add";
+import { filterClaimableOpportunities, viewerIsQualified } from "@/lib/open-opportunities";
 import SessionDetailClient, {
   type SessionDetailData,
   type ClassTypeOption,
@@ -86,7 +88,7 @@ export default async function SessionDetailPage({ params }: PageProps) {
       correction_window_closes_at,
       class_type_id, instructor_id, location_id,
       assistant_instructor_id, assistant_name, additional_hours,
-      class_types ( id, name, price, duration_minutes, requires_assistant_at_capacity ),
+      class_types ( id, name, price, duration_minutes, requires_assistant_at_capacity, required_tag ),
       profiles!class_sessions_instructor_id_fkey ( id, first_name, last_name ),
       assistant_instructor:profiles!class_sessions_assistant_instructor_id_fkey ( id, first_name, last_name ),
       locations ( id, name, address, city, state, zip ),
@@ -136,17 +138,27 @@ export default async function SessionDetailPage({ params }: PageProps) {
   // Session not found: send back to list
   if (!raw) redirect("/admin/sessions");
 
-  // Instructors may only view their own sessions, EXCEPT open opportunities:
-  // unassigned customer-requested sessions (class_request_id set, instructor_id
-  // null), and cancelled sessions reopened for any instructor to claim
-  // (status = 'cancelled', instructor_id null).
+  // Instructors may only view their own sessions, EXCEPT open opportunities they
+  // could actually take: unassigned customer-requested sessions (class_request_id
+  // set, instructor_id null) and cancelled sessions reopened for claiming
+  // (status = 'cancelled', instructor_id null, with students). "Could take" means
+  // qualified for the class type (lib/teaching-tags.ts); an instructor is not
+  // shown an ACLS class they cannot teach, nor an empty cancelled class.
   const isUnassignedCustomerRequest = raw.class_request_id !== null && raw.instructor_id === null;
-  const isOpenOpportunity = raw.status === "cancelled" && raw.instructor_id === null;
+  const isCancelledUnassigned = raw.status === "cancelled" && raw.instructor_id === null;
+  const classTypeTag = raw.class_types as unknown as { required_tag?: string | null } | null;
+  const viewer = { userId: user.id, role };
+  const canAcceptTeach =
+    isUnassignedCustomerRequest && (await viewerIsQualified(admin, viewer, classTypeTag));
+  const canClaimOpenClass =
+    isCancelledUnassigned &&
+    (await filterClaimableOpportunities(admin, [{ id: raw.id, class_types: classTypeTag }], viewer))
+      .length === 1;
   if (
-    role === "instructor" &&
+    isInstructorLevel(role) &&
     raw.instructor_id !== user.id &&
-    !isUnassignedCustomerRequest &&
-    !isOpenOpportunity
+    !canAcceptTeach &&
+    !canClaimOpenClass
   ) {
     redirect("/admin/sessions");
   }
@@ -254,6 +266,8 @@ export default async function SessionDetailPage({ params }: PageProps) {
       instructors={instructors}
       eligibleAddons={eligibleAddons}
       instructorFreeAddEnabled={instructorFreeAddEnabled}
+      canClaimOpenClass={canClaimOpenClass}
+      canAcceptTeach={canAcceptTeach}
     />
   );
 }

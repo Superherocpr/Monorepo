@@ -27,7 +27,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { createTeamBooking, type TeamPaymentMode } from "@/lib/team-bookings";
 import { NextResponse } from "next/server";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { TEACHING_ROLES, isInstructorLevel } from "@/lib/auth/view-as-constants";
 
 /** Type guard — ensures a value is a non-null object. */
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -55,7 +55,12 @@ export async function POST(request: Request): Promise<Response> {
   if ("error" in authResult) return authResult.error;
   const { actor } = authResult;
 
-  const isInstructor = actor.effectiveRole === "instructor";
+  const isInstructor = isInstructorLevel(actor.effectiveRole);
+  // Inspectors who teach are held to the instructor rules, so they are passed on as instructors.
+  const teamActorRole = (isInstructor ? "instructor" : actor.effectiveRole) as
+    | "instructor"
+    | "manager"
+    | "super_admin";
   const adminClient = await createAdminClient();
 
   // ── Parse body ────────────────────────────────────────────────────────────
@@ -151,7 +156,7 @@ export async function POST(request: Request): Promise<Response> {
 
     const result = await createTeamBooking(adminClient, {
       actorId: actor.user.id,
-      actorRole: actor.effectiveRole as "instructor" | "manager" | "super_admin",
+      actorRole: teamActorRole,
       details,
       target: { kind: "existing", sessionId: existingSessionId },
     });
@@ -220,7 +225,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const result = await createTeamBooking(adminClient, {
     actorId: actor.user.id,
-    actorRole: actor.effectiveRole as "instructor" | "manager" | "super_admin",
+    actorRole: teamActorRole,
     details,
     target: {
       kind: "new",

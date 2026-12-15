@@ -92,4 +92,5 @@
 0082_remove_access_code_cron.sql
 0083_instructor_free_add.sql
 0084_team_booking_dismiss_invoice.sql
+0085_teaching_tags.sql
 replace-user-uuid.sql

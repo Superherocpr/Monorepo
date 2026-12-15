@@ -1533,7 +1533,7 @@ export async function getTeamBookingByShareToken(
   const cancellationPhone =
     instructorPhone && instructorPhone.trim()
       ? instructorPhone.trim()
-      : creator?.role === "instructor" && creator.phone
+      : (creator?.role === "instructor" || creator?.role === "inspector") && creator.phone
         ? (creator.phone as string)
         : MAIN_CANCELLATION_PHONE;
 

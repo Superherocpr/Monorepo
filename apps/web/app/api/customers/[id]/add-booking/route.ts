@@ -18,7 +18,7 @@ import { requireApiRole } from "@/lib/auth/effective-role";
 import { sendEmail, isEmailConfigured } from "@/lib/send-email";
 import { bookingConfirmationEmail, instructorBookingNotificationEmail } from "@/lib/emails";
 import { hasClassEnded } from "@/lib/business-time";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { TEACHING_ROLES, isInstructorLevel } from "@/lib/auth/view-as-constants";
 import { isInstructorFreeAddEnabled } from "@/lib/instructor-free-add";
 
 /** Session statuses that can still take a manual booking (see the check below). */
@@ -49,7 +49,7 @@ export async function POST(
   const user = actor.user;
   // Judged on the effective role, so a super admin viewing as an instructor is
   // held to exactly what an instructor can do.
-  const isInstructor = actor.effectiveRole === "instructor";
+  const isInstructor = isInstructorLevel(actor.effectiveRole);
 
   if (isInstructor && !(await isInstructorFreeAddEnabled())) {
     return Response.json(

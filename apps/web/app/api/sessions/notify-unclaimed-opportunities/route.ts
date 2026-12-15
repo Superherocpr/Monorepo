@@ -4,11 +4,12 @@
  * Auth: Authorization: Bearer {CRON_SECRET} only — not manually triggerable by any UI
  *
  * Finds cancelled, still-unassigned sessions starting within 48 hours that
- * haven't been escalated yet and still have at least one active (non-cancelled)
- * booking — an empty class has no one to teach, so it's excluded from the
- * digest and left unmarked, so a booking added later picks it back up. Sends
- * one digest email to all super_admins covering the rest, and marks those
- * escalated so they aren't re-notified on the next run.
+ * haven't been escalated yet and still have students (lib/session-students.ts:
+ * an active booking, or an unpaid group invoice with students). An empty class
+ * has no one to teach, so it's excluded from the digest and left unmarked, so
+ * students added later pick it back up. Sends one digest email to all
+ * super_admins covering the rest, and marks those escalated so they aren't
+ * re-notified on the next run.
  *
  * This is pure notification — it never changes session status or auto-cancels
  * anything. A super_admin must decide what to do manually.
@@ -33,6 +34,7 @@ import {
 } from "@/lib/emails";
 import { isCronRequest, withCronHeartbeat } from "@/lib/cron-heartbeat";
 import { floatingNow, addFloatingMinutes } from "@/lib/business-time";
+import { sessionIdsWithStudents } from "@/lib/session-students";
 
 /** The Eastern-time hours (0–23) this job should actually run at. */
 const TARGET_EASTERN_HOURS = new Set([0, 9, 12, 15, 18, 21]);
@@ -94,27 +96,23 @@ async function handlePOST(request: Request): Promise<Response> {
 
   // An empty cancelled class has no one to teach, so it's not worth escalating.
   // Left unmarked (not stamped escalated) rather than filtered out of the query
-  // above, so a session that later picks up a booking is picked back up on the
+  // above, so a session that later picks up students is picked back up on the
   // next run instead of being permanently suppressed.
-  const { data: activeBookings, error: bookingsError } = await admin
-    .from("bookings")
-    .select("session_id")
-    .in(
-      "session_id",
+  let sessionIdsWithStudentsSet: Set<string>;
+  try {
+    sessionIdsWithStudentsSet = await sessionIdsWithStudents(
+      admin,
       unclaimed.map((s) => s.id)
-    )
-    .eq("cancelled", false);
-
-  if (bookingsError) {
-    // Fail loudly rather than treating the error as "no active bookings" —
-    // that would silently suppress every escalation and the heartbeat would
-    // still record a healthy "notified: 0" run.
-    console.error("[notify-unclaimed-opportunities] Booking-count query failed:", bookingsError);
+    );
+  } catch (err) {
+    // Fail loudly rather than treating the error as "no students" — that would
+    // silently suppress every escalation and the heartbeat would still record a
+    // healthy "notified: 0" run.
+    console.error("[notify-unclaimed-opportunities] Students lookup failed:", err);
     return NextResponse.json({ data: null, error: "Query failed" }, { status: 500 });
   }
 
-  const sessionIdsWithBookings = new Set((activeBookings ?? []).map((b) => b.session_id));
-  const toEscalate = unclaimed.filter((s) => sessionIdsWithBookings.has(s.id));
+  const toEscalate = unclaimed.filter((s) => sessionIdsWithStudentsSet.has(s.id));
 
   if (toEscalate.length === 0) {
     return NextResponse.json({ data: { notified: 0 } });

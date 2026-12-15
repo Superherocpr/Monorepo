@@ -29,13 +29,17 @@ export const VIEW_AS_ROLES = ["manager", "instructor", "inspector"] as const;
 export type ViewAsRole = (typeof VIEW_AS_ROLES)[number];
 
 /**
- * Roles that teach classes. Managers and super admins teach too, so every
- * instructor capability (class-day tools, rollcall, session invoices, payouts)
- * is granted to this whole group. Gate instructor features on this constant,
- * never on a literal ["instructor", ...] array: a literal is how managers were
- * silently left out before. tests/unit/lib/role-groups.test.ts enforces it.
+ * Roles that teach classes. Managers, super admins and inspectors teach too (an
+ * inspector may also be an instructor), so every instructor capability
+ * (class-day tools, rollcall, session invoices, payouts) is granted to this whole
+ * group. Gate instructor features on this constant, never on a literal
+ * ["instructor", ...] array: a literal is how managers were silently left out
+ * before. tests/unit/lib/role-groups.test.ts enforces it.
+ *
+ * Which instructors are OFFERED open classes is a separate question decided by
+ * teaching tags, not by role: see lib/teaching-tags.ts.
  */
-export const TEACHING_ROLES = ["instructor", "manager", "super_admin"] as const;
+export const TEACHING_ROLES = ["instructor", "manager", "super_admin", "inspector"] as const;
 
 /** A role that teaches classes. */
 export type TeachingRole = (typeof TEACHING_ROLES)[number];
@@ -43,10 +47,29 @@ export type TeachingRole = (typeof TEACHING_ROLES)[number];
 /**
  * Whether a role teaches classes and so gets every instructor capability.
  * @param role - The effective role to check.
- * @returns True for instructor, manager, and super_admin.
+ * @returns True for instructor, manager, super_admin and inspector.
  */
 export function isTeachingRole(role: UserRole): role is TeachingRole {
   return (TEACHING_ROLES as readonly UserRole[]).includes(role);
+}
+
+/**
+ * The teaching roles that are limited to their OWN classes, invoices and
+ * sessions: instructors and inspectors. Managers and super admins see and manage
+ * more. Use this wherever code restricts "an instructor" to their own records,
+ * so an inspector who teaches is held to exactly the same limits (and never
+ * slips through a check that only names "instructor").
+ */
+export const INSTRUCTOR_LEVEL_ROLES = ["instructor", "inspector"] as const;
+
+/**
+ * Whether a role is limited to its own classes (an instructor, or an inspector
+ * who teaches). The opposite of "manager or super admin" among teaching roles.
+ * @param role - The effective role to check.
+ * @returns True for instructor and inspector.
+ */
+export function isInstructorLevel(role: UserRole): boolean {
+  return (INSTRUCTOR_LEVEL_ROLES as readonly UserRole[]).includes(role);
 }
 
 /**
