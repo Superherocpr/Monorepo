@@ -18,7 +18,7 @@
  * worded as an update so it is not read as a second bill.
  *
  * Side effects: PayPal invoice update, invoices row update (including company_name), team_bookings.total_price
- * update (flat team invoices), activity log insert, one Resend email.
+ * update (flat team invoices), team_bookings.company_name update (renamed company), activity log insert, one Resend email.
  */
 
 import { createAdminClient } from "@/lib/supabase/server";
@@ -285,6 +285,20 @@ export async function POST(request: Request) {
       .eq("invoice_id", invoice.id);
     if (syncError) {
       console.error("[invoices/edit] team_bookings.total_price sync failed:", syncError);
+    }
+  }
+
+  // A team invoice's company is the team booking's company, so a rename follows
+  // it to keep the signup page and the invoice agreeing. Best-effort, like the
+  // price sync: the edit is already live. Individual and non-team group invoices
+  // have no linked booking, so the update simply matches nothing.
+  if (isGroup && companyName !== invoice.company_name) {
+    const { error: companySyncError } = await adminClient
+      .from("team_bookings")
+      .update({ company_name: companyName })
+      .eq("invoice_id", invoice.id);
+    if (companySyncError) {
+      console.error("[invoices/edit] team_bookings.company_name sync failed:", companySyncError);
     }
   }
 

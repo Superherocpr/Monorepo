@@ -30,7 +30,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     kind: "improved",
     title: "Edit the company name on a group invoice",
     summary:
-      "Edit Invoice now has a Company name field on group invoices, so a misspelled or changed company can be fixed after the invoice is sent. The customer gets the updated invoice email with the corrected name.",
+      "Edit Invoice now has a Company name field on group invoices, so a misspelled or changed company can be fixed after the invoice is sent. The customer gets the updated invoice email with the corrected name, and a team class's company name is updated to match.",
     href: "/admin/invoices",
   },
   {
