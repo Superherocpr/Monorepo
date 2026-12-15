@@ -1136,7 +1136,12 @@ Settings saves, bio/payout-email saves and code refresh fail with "permission
 denied". Migration 0085 must be applied before 0086 (0086 restates the whole
 health function). The post-migration denial test (a throwaway customer trying
 `PATCH role` and an insert with `role: "super_admin"` over the REST API) is run
-by hand on staging, not automated. The in-process rate limiter is per serverless
+by hand, not automated. Staging: code deployed and 0086 applied 2026-12-15; the
+denial test passed (all writes refused with 42501, own-row read still works),
+the Settings save and account deletion still worked afterwards, and health
+check #20 reads 0. Not exercised in a browser: the team signup page (needs a
+share link), and bio, payout-email, what's-new and code-refresh saves as staff
+(unit-covered only). Production: not yet applied. The in-process rate limiter is per serverless
 instance. Other tables still carry `anon`/`authenticated` write grants blocked
 only by RLS (0080 follow-up); `profiles` was the one where that meant privilege
 escalation. Nothing records role changes, so past abuse of the hole cannot be
