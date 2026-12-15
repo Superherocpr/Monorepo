@@ -1139,9 +1139,14 @@ health function). The post-migration denial test (a throwaway customer trying
 by hand, not automated. Staging: code deployed and 0086 applied 2026-12-15; the
 denial test passed (all writes refused with 42501, own-row read still works),
 the Settings save and account deletion still worked afterwards, and health
-check #20 reads 0. Not exercised in a browser: the team signup page (needs a
-share link), and bio, payout-email, what's-new and code-refresh saves as staff
-(unit-covered only). Production: not yet applied. The in-process rate limiter is per serverless
+check #20 reads 0. Also run in a browser on staging as a test instructor after
+the migration: code refresh, payout email, bio save and the what's-new mark-as-read
+all succeed and persist, and a test inspector's PATCH of its own role is refused
+(403) and it is bounced from /admin/staff and /admin/payouts. All four roles sign
+in and see their expected menus. Not exercised in a browser: the team signup page
+(needs a share link). Staging's profiles table lacks bio_slug and bio_published
+(31 columns vs production's 33), a difference that predates this work.
+Production: not yet applied. The in-process rate limiter is per serverless
 instance. Other tables still carry `anon`/`authenticated` write grants blocked
 only by RLS (0080 follow-up); `profiles` was the one where that meant privilege
 escalation. Nothing records role changes, so past abuse of the hole cannot be
