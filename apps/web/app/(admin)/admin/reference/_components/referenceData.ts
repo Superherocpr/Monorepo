@@ -362,7 +362,7 @@ export const GROUPS: GroupDef[] = [
           "View invoice header: number, status badge, class/session, location, recipient, student count, and total amount",
           { text: "Mark your own invoices as paid, edit them, resend them to the recipient, or cancel them", role: "instructor" },
           { text: "Mark any invoice as paid, edit it, resend it, or cancel it", role: "super" },
-          { text: "Edit Invoice changes the student count, price per student, travel fee, and the recipient name and email on an unpaid invoice. PayPal is updated first, then the customer is emailed the corrected invoice. Flat-rate team invoices edit the flat price instead of a student count, and the new price is also saved on the team booking. Paid and cancelled invoices cannot be edited", role: "all" },
+          { text: "Edit Invoice changes the student count, price per student, travel fee, the recipient name and email, and the company name (group invoices) on an unpaid invoice. PayPal is updated first, then the customer is emailed the corrected invoice. Flat-rate team invoices edit the flat price instead of a student count, and the new price is also saved on the team booking. Paid and cancelled invoices cannot be edited", role: "all" },
           { text: "When marking an invoice paid you choose how it was paid: PayPal, check, cash, bank transfer, or other. Only PayPal has a collection fee; the others are recorded as a $0 fee", role: "all" },
           { text: "The invoice page shows how it was paid and the PayPal fee. A PayPal fee reads Waiting for PayPal for a few hours after payment, then fills in on its own", role: "all" },
           { text: "Managers can view other instructors' invoices but not act on them", role: "manager" },

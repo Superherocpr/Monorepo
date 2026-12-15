@@ -27,6 +27,15 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
   {
     version: "1.12.0",
     date: "2026-12-09",
+    kind: "improved",
+    title: "Edit the company name on a group invoice",
+    summary:
+      "Edit Invoice now has a Company name field on group invoices, so a misspelled or changed company can be fixed after the invoice is sent. The customer gets the updated invoice email with the corrected name.",
+    href: "/admin/invoices",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
     kind: "new",
     title: "Choose what each instructor can teach",
     summary:

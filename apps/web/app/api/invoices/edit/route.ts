@@ -4,7 +4,8 @@
  * Auth: Instructor or manager (own invoice only), or super admin (any invoice)
  *
  * Edits a sent, unpaid invoice: student count, price per student, travel fee,
- * and the recipient's name and email. The class cannot be changed.
+ * the recipient's name and email, and (group invoices only) the company name.
+ * The class cannot be changed.
  *
  * Flat team invoices (stored with 0 students) have no student count; their
  * editable price is the whole flat price, and the new price is written back to
@@ -16,7 +17,7 @@
  * disagree. PayPal emails the customer its update; we then send our own email,
  * worded as an update so it is not read as a second bill.
  *
- * Side effects: PayPal invoice update, invoices row update, team_bookings.total_price
+ * Side effects: PayPal invoice update, invoices row update (including company_name), team_bookings.total_price
  * update (flat team invoices), activity log insert, one Resend email.
  */
 
@@ -57,7 +58,8 @@ function money(amount: number): string {
 /**
  * Validates and applies an edit to a sent invoice.
  * @param request - JSON body: invoiceId, recipientName, recipientEmail,
- *                  studentCount, amountPerStudent, travelFee.
+ *                  studentCount, amountPerStudent, travelFee, and companyName
+ *                  (group invoices only; ignored for individual invoices).
  */
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
@@ -74,6 +76,7 @@ export async function POST(request: Request) {
   const { invoiceId } = body;
   const recipientName = body.recipientName.trim();
   const recipientEmail = body.recipientEmail.trim();
+  const requestedCompany = typeof body.companyName === "string" ? body.companyName.trim() : "";
 
   if (!recipientName) {
     return Response.json({ success: false, error: "Recipient name is required." }, { status: 400 });
@@ -121,6 +124,14 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+
+  // Only group invoices carry a company, and creation requires it, so an edit
+  // cannot blank it. PayPal never holds the company name, so no PayPal change.
+  const isGroup = invoice.invoice_type === "group";
+  if (isGroup && !requestedCompany) {
+    return Response.json({ success: false, error: "Company name is required." }, { status: 400 });
+  }
+  const companyName = isGroup ? requestedCompany : invoice.company_name;
 
   if (!invoice.platform_invoice_id || invoice.payment_platform !== "paypal") {
     return Response.json(
@@ -204,6 +215,9 @@ export async function POST(request: Request) {
   if (recipientEmail.toLowerCase() !== String(invoice.recipient_email).toLowerCase()) {
     changes.push(`email to ${recipientEmail} (was ${invoice.recipient_email})`);
   }
+  if (isGroup && companyName !== invoice.company_name) {
+    changes.push(`company to ${companyName} (was ${invoice.company_name ?? "blank"})`);
+  }
   if (!isFlat && studentCount !== oldCount) changes.push(`students ${oldCount} to ${studentCount}`);
   if (amountPerStudent !== oldPrice) changes.push(`${isFlat ? "flat price" : "price"} ${money(oldPrice)} to ${money(amountPerStudent)}`);
   if (travelFee !== oldTravel) changes.push(`travel fee ${money(oldTravel)} to ${money(travelFee)}`);
@@ -235,6 +249,7 @@ export async function POST(request: Request) {
     .update({
       recipient_name: recipientName,
       recipient_email: recipientEmail,
+      company_name: companyName,
       // A flat team invoice keeps student_count 0 and custom_price true.
       ...(isFlat
         ? {}
@@ -284,7 +299,7 @@ export async function POST(request: Request) {
     invoiceNumber: invoice.invoice_number,
     recipientName,
     invoiceType,
-    companyName: invoice.company_name,
+    companyName,
     studentCount,
     totalAmount: newTotal,
     className,
@@ -320,6 +335,7 @@ export async function POST(request: Request) {
     success: true,
     recipientName,
     recipientEmail,
+    companyName,
     studentCount,
     amountPerStudent,
     totalAmount: newTotal,
