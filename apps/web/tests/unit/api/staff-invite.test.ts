@@ -61,7 +61,9 @@ function makeRequest(payload: Record<string, unknown>): Request {
 /** Captures the row passed to profiles.insert so the test can assert on it. */
 let insertedProfile: Record<string, unknown> | null = null;
 /** What the admin-client duplicate-email lookup returns. */
-let existingProfile: { id: string } | null = null;
+let existingProfile: Record<string, unknown> | null = null;
+/** Captures the update passed to profiles.update when promoting. */
+let promotedUpdate: Record<string, unknown> | null = null;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -72,6 +74,7 @@ beforeEach(() => {
   });
 
   existingProfile = null;
+  promotedUpdate = null;
 
   (createAdminClient as ReturnType<typeof vi.fn>).mockResolvedValue({
     auth: {
@@ -85,6 +88,10 @@ beforeEach(() => {
     },
     from: () => ({
       select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: existingProfile }) }) }),
+      update: (row: Record<string, unknown>) => {
+        promotedUpdate = row;
+        return { eq: () => ({ eq: () => Promise.resolve({ error: null }) }) };
+      },
       insert: (row: Record<string, unknown>) => {
         insertedProfile = row;
         return Promise.resolve({ error: null });
@@ -179,7 +186,7 @@ describe("POST /api/staff/invite — the invitation email", () => {
 
 describe("POST /api/staff/invite — existing accounts", () => {
   test("returns 409 when a profile already has the email (looked up as admin)", async () => {
-    existingProfile = { id: "someone" };
+    existingProfile = { id: "someone", role: "instructor", first_name: "A", last_name: "B", archived: false };
 
     const res = await POST(makeRequest(body({ email: "Jane@Example.com" })));
 
@@ -204,5 +211,42 @@ describe("POST /api/staff/invite — existing accounts", () => {
     const res = await POST(makeRequest(body()));
 
     expect(res.status).toBe(409);
+  });
+});
+
+describe("POST /api/staff/invite — promoting a customer", () => {
+  const customer = { id: "cust-1", role: "customer", first_name: "Mikal", last_name: "R", archived: false };
+
+  test("asks for confirmation and changes nothing on the first request", async () => {
+    existingProfile = customer;
+
+    const res = await POST(makeRequest(body()));
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "existing_customer", existingName: "Mikal R" });
+    expect(promotedUpdate).toBeNull();
+    expect(sendEmailMock).not.toHaveBeenCalled();
+  });
+
+  test("changes the role and phone, and emails them, once confirmed", async () => {
+    existingProfile = customer;
+
+    const res = await POST(makeRequest(body({ promoteExisting: true })));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ success: true, promoted: true });
+    expect(promotedUpdate).toMatchObject({ role: "instructor", phone: "(813) 555-0147" });
+    expect(insertedProfile).toBeNull();
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    expect(sendEmailMock.mock.calls[0][0].context).toBe("staff/invite-promoted");
+  });
+
+  test("refuses to promote an archived customer", async () => {
+    existingProfile = { ...customer, archived: true };
+
+    const res = await POST(makeRequest(body({ promoteExisting: true })));
+
+    expect(res.status).toBe(409);
+    expect(promotedUpdate).toBeNull();
   });
 });

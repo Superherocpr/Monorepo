@@ -23,6 +23,17 @@
 import type { ChangelogEntry } from "@/types/changelog";
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // ── 1.12.2 ─────────────────────────────────────────────────────────────────
+  {
+    version: "1.12.2",
+    date: "2026-12-20",
+    kind: "fixed",
+    title: "Invite staff who already have a customer account",
+    summary:
+      "Inviting someone who had already booked a class used to fail with a vague error. Now the invite panel tells you they have a customer account and offers to make them staff. Their booking history stays and they sign in with their current password.",
+    href: "/admin/staff",
+    roles: ["super_admin"],
+  },
   // ── 1.12.0 ─────────────────────────────────────────────────────────────────
   {
     version: "1.12.0",

@@ -38,6 +38,7 @@ const EXPECTED_SEND_SITES: Record<string, string> = {
 
   // ── Staff ──────────────────────────────────────────────────────────────────
   "staff/invite": "app/api/staff/invite/route.ts",
+  "staff/invite-promoted": "app/api/staff/invite/route.ts",
   "staff/resend-invite": "app/api/staff/[id]/resend-invite/route.ts",
 
   // ── Public contact form ────────────────────────────────────────────────────

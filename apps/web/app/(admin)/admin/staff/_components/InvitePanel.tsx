@@ -22,6 +22,13 @@ interface InvitePanelProps {
   onError: (message: string) => void;
 }
 
+/** Display names for the roles offered in the dropdown. */
+const ROLE_LABEL: Record<string, string> = {
+  instructor: "Instructor",
+  manager: "Manager",
+  inspector: "Inspector",
+};
+
 const inputClass =
   "w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-900 " +
   "placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 " +
@@ -48,6 +55,8 @@ const InvitePanel: React.FC<InvitePanelProps> = ({
   const [role, setRole] = useState("instructor");
   const [personalMessage, setPersonalMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  /** Name of the existing customer found for this email; shows the confirm step. */
+  const [existingCustomer, setExistingCustomer] = useState<string | null>(null);
 
   const firstInputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -109,6 +118,7 @@ const InvitePanel: React.FC<InvitePanelProps> = ({
     setPhone("");
     setRole("instructor");
     setPersonalMessage("");
+    setExistingCustomer(null);
   }
 
   /**
@@ -116,18 +126,28 @@ const InvitePanel: React.FC<InvitePanelProps> = ({
    * On success calls onSuccess with the invited email and whether the
    * invitation email actually sent; on failure calls onError.
    * @param e - The form submit event.
+   * @param promoteExisting - True once the admin has confirmed turning an
+   *   existing customer account into staff.
    */
-  async function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent, promoteExisting = false) {
     e.preventDefault();
     setSubmitting(true);
     try {
       const res = await fetch("/api/staff/invite", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ firstName, lastName, email, phone, role, personalMessage }),
+        body: JSON.stringify({ firstName, lastName, email, phone, role, personalMessage, promoteExisting }),
       });
-      const data: { success: boolean; error?: string; emailSent?: boolean } = await res.json();
-      if (!res.ok || !data.success) {
+      const data: {
+        success: boolean;
+        error?: string;
+        emailSent?: boolean;
+        code?: string;
+        existingName?: string;
+      } = await res.json();
+      if (data.code === "existing_customer") {
+        setExistingCustomer(data.existingName || email);
+      } else if (!res.ok || !data.success) {
         onError(data.error ?? "Failed to send invitation.");
       } else {
         resetForm();
@@ -174,6 +194,35 @@ const InvitePanel: React.FC<InvitePanelProps> = ({
         {/* Form */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1">
           <div className="px-6 py-6 space-y-5 flex-1">
+            {existingCustomer && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                <p className="font-semibold">{existingCustomer} already has a customer account.</p>
+                <p className="mt-1">
+                  Make this account an{" "}
+                  {ROLE_LABEL[role] ?? role}?
+                  Their booking history stays, and they sign in with their current password.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={(ev) => handleSubmit(ev, true)}
+                    className="px-3 py-1.5 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-lg disabled:opacity-50"
+                  >
+                    {submitting ? "Updating…" : "Yes, make them staff"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => setExistingCustomer(null)}
+                    className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    No
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Name row */}
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -215,7 +264,10 @@ const InvitePanel: React.FC<InvitePanelProps> = ({
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  setExistingCustomer(null);
+                }}
                 className={inputClass}
                 placeholder="jane@example.com"
                 required

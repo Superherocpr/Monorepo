@@ -6,13 +6,16 @@
  * generates a password setup link, and sends a welcome email.
  * Phone is required — instructors' numbers appear in customer booking emails.
  * Super Admin role is blocked here — staff must be promoted manually after creation.
+ * If the email already belongs to a customer (common: staff who booked a class
+ * first), the route replies 409 with code "existing_customer"; re-sending with
+ * promoteExisting: true changes that account's role instead of creating one.
  */
 
 import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { OWNER_EMAILS } from "@/lib/constants";
 import { sendEmail } from "@/lib/send-email";
-import { staffInviteEmail } from "@/lib/emails";
+import { staffInviteEmail, staffPromotedEmail } from "@/lib/emails";
 import { isTeachingRole } from "@/lib/auth/view-as-constants";
 import type { UserRole } from "@/types/users";
 
@@ -30,13 +33,14 @@ export async function POST(request: Request) {
 
   // ── Parse and validate body ────────────────────────────────────────────────
   const body = await request.json();
-  const { firstName, lastName, email: rawEmail, phone, role, personalMessage } = body as {
+  const { firstName, lastName, email: rawEmail, phone, role, personalMessage, promoteExisting } = body as {
     firstName: string;
     lastName: string;
     email: string;
     phone: string;
     role: string;
     personalMessage?: string;
+    promoteExisting?: boolean;
   };
 
   // Phone is required for every account in this system, staff included. Staff
@@ -72,19 +76,70 @@ export async function POST(request: Request) {
 
   const { data: existing } = await adminSupabase
     .from("profiles")
-    .select("id")
+    .select("id, role, first_name, last_name, archived")
     .eq("email", email)
     .maybeSingle();
 
   if (existing) {
-    return Response.json(
-      {
-        success: false,
-        error:
-          "An account with this email already exists. If they are a customer, change their role in Staff instead.",
-      },
-      { status: 409 }
-    );
+    if (existing.role !== "customer" || existing.archived) {
+      return Response.json(
+        {
+          success: false,
+          error: existing.archived
+            ? "An archived account with this email exists. Restore or remove it first."
+            : "This person is already on the team.",
+        },
+        { status: 409 }
+      );
+    }
+
+    // A customer account: ask the admin to confirm before changing anything.
+    if (promoteExisting !== true) {
+      return Response.json(
+        {
+          success: false,
+          code: "existing_customer",
+          existingName: `${existing.first_name} ${existing.last_name}`.trim(),
+          error: "This person already has a customer account.",
+        },
+        { status: 409 }
+      );
+    }
+
+    // Keep the customer's own name and booking history; only the role and the
+    // phone (printed on booking confirmations for instructors) are set here.
+    const { error: promoteError } = await adminSupabase
+      .from("profiles")
+      .update({ role, phone: phone.trim(), updated_at: new Date().toISOString() })
+      .eq("id", existing.id)
+      .eq("role", "customer");
+
+    if (promoteError) {
+      console.error("[staff/invite] promote customer failed:", promoteError);
+      return Response.json(
+        { success: false, error: "Failed to update the account." },
+        { status: 500 }
+      );
+    }
+
+    const promoRoleLabel =
+      role === "instructor" ? "Instructor" : role === "manager" ? "Manager" : "Inspector";
+    const promoBaseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? "https://superherocpr.com";
+    const promoMail = staffPromotedEmail({
+      firstName: existing.first_name,
+      personalMessage: personalMessage ?? null,
+      roleLabel: promoRoleLabel,
+      loginLink: `${promoBaseUrl}/login`,
+      isTeaching: isTeachingRole(role as UserRole),
+    });
+    const promoResult = await sendEmail({
+      context: "staff/invite-promoted",
+      to: email,
+      subject: promoMail.subject,
+      html: promoMail.html,
+    });
+
+    return Response.json({ success: true, emailSent: promoResult.sent, promoted: true });
   }
 
   // ── Create auth user ───────────────────────────────────────────────────────
