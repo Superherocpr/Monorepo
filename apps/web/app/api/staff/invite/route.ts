@@ -8,7 +8,7 @@
  * Super Admin role is blocked here — staff must be promoted manually after creation.
  */
 
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { OWNER_EMAILS } from "@/lib/constants";
 import { sendEmail } from "@/lib/send-email";
@@ -22,8 +22,6 @@ import type { UserRole } from "@/types/users";
  * @param request - POST body: { firstName, lastName, email, phone, role, personalMessage? }
  */
 export async function POST(request: Request) {
-  const supabase = await createClient();
-
   // ── Auth & role check ──────────────────────────────────────────────────────
   const authResult = await requireApiRole(["super_admin"]);
   if ("error" in authResult) return authResult.error;
@@ -32,7 +30,7 @@ export async function POST(request: Request) {
 
   // ── Parse and validate body ────────────────────────────────────────────────
   const body = await request.json();
-  const { firstName, lastName, email, phone, role, personalMessage } = body as {
+  const { firstName, lastName, email: rawEmail, phone, role, personalMessage } = body as {
     firstName: string;
     lastName: string;
     email: string;
@@ -45,7 +43,7 @@ export async function POST(request: Request) {
   // used to be created without one, which left instructors with a null phone —
   // and the booking confirmation email prints the instructor's number to the
   // customer, so those accounts were the source of "Call us at null".
-  if (!firstName?.trim() || !lastName?.trim() || !email?.trim() || !phone?.trim() || !role) {
+  if (!firstName?.trim() || !lastName?.trim() || !rawEmail?.trim() || !phone?.trim() || !role) {
     return Response.json(
       { success: false, error: "Missing required fields." },
       { status: 400 }
@@ -58,13 +56,21 @@ export async function POST(request: Request) {
     return Response.json({ success: false, error: "Invalid role." }, { status: 400 });
   }
 
+  // Auth lowercases emails, so compare and store the same way.
+  const email = rawEmail.trim().toLowerCase();
+
   // Owner emails are reserved — cannot be used for new accounts
-  if (OWNER_EMAILS.includes(email.toLowerCase())) {
+  if (OWNER_EMAILS.includes(email)) {
     return Response.json({ success: false, error: "This email is reserved." }, { status: 409 });
   }
 
   // ── Duplicate email check ──────────────────────────────────────────────────
-  const { data: existing } = await supabase
+  // Must use the admin client: the session client is subject to RLS, and the only
+  // profiles SELECT policy is "read own row", so a super admin could never see
+  // anyone else's profile and this check silently passed for every email.
+  const adminSupabase = await createAdminClient();
+
+  const { data: existing } = await adminSupabase
     .from("profiles")
     .select("id")
     .eq("email", email)
@@ -72,14 +78,16 @@ export async function POST(request: Request) {
 
   if (existing) {
     return Response.json(
-      { success: false, error: "An account with this email already exists." },
+      {
+        success: false,
+        error:
+          "An account with this email already exists. If they are a customer, change their role in Staff instead.",
+      },
       { status: 409 }
     );
   }
 
   // ── Create auth user ───────────────────────────────────────────────────────
-  const adminSupabase = await createAdminClient();
-
   // A random temp password is set — the user will replace it via the setup link
   const tempPassword = crypto.randomUUID();
   const { data: authData, error: authError } = await adminSupabase.auth.admin.createUser({
@@ -87,6 +95,14 @@ export async function POST(request: Request) {
     password: tempPassword,
     email_confirm: true,
   });
+
+  if (authError?.code === "email_exists") {
+    // Backstop for an auth user the profiles check could not match.
+    return Response.json(
+      { success: false, error: "An account with this email already exists." },
+      { status: 409 }
+    );
+  }
 
   if (authError || !authData.user) {
     console.error("[staff/invite] auth.admin.createUser failed:", authError);
