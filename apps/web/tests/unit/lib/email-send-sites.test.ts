@@ -31,7 +31,6 @@ import { join } from "node:path";
 const EXPECTED_SEND_SITES: Record<string, string> = {
   // ── Account lifecycle ──────────────────────────────────────────────────────
   "auth/register:welcome": "app/api/auth/register/route.ts",
-  "emails/welcome": "app/api/emails/welcome/route.ts",
   "auth/reset-password": "app/api/auth/reset-password/route.ts",
   "account/archive": "app/api/account/archive/route.ts",
   "customers/create:setup": "app/api/customers/create/route.ts",
@@ -39,6 +38,7 @@ const EXPECTED_SEND_SITES: Record<string, string> = {
 
   // ── Staff ──────────────────────────────────────────────────────────────────
   "staff/invite": "app/api/staff/invite/route.ts",
+  "staff/invite-promoted": "app/api/staff/invite/route.ts",
   "staff/resend-invite": "app/api/staff/[id]/resend-invite/route.ts",
 
   // ── Public contact form ────────────────────────────────────────────────────

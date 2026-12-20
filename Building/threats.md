@@ -1135,3 +1135,26 @@ mitigation is proportionate, and a lost race is now loud rather than silent.
 **Fix:** The four reads moved server-side behind the service-role client (new `POST /api/bookings/check-existing-customer`, rate limited and returning only yes/no; `lib/lead-instructor.ts`; the roster page). Migration 0080 drops the three policies and adds health check #17 (`public_read_policy_on_pii_table`), which reports any open read policy on a personal-data table nightly. Tests: unit tests for the route, helper and rate limiter; a source scan that fails the build if browser code queries profiles by email/phone or touches `roster_records`, or a later migration re-opens either table; the migration was run before/after on a throwaway local Postgres.
 
 **Residual:** `anon` still holds INSERT/UPDATE/DELETE/TRUNCATE table privileges everywhere, blocked only by RLS. Tightening those is separate follow-up work. The booking page's account lookup still tells a visitor whether an email or phone has an account (a yes/no oracle, inherent to the feature), now rate limited per IP and per server instance.
+
+---
+
+## THREAT-071 — Any signed-in user can rewrite their own `profiles.role` (customer to super_admin)
+
+**Severity:** 9/10 (high)
+**File:** `apps/migrations/0023_enable_rls.sql` and `0024_production_catchup.sql` (policy `profiles_auth_update_own`); the `authenticated` role's table-level UPDATE grant on `profiles`; consumer `apps/web/lib/auth/effective-role.ts` (reads `profiles.role` as "the only trusted source of authority")
+**Date:** 2026-12-09
+**Status:** FIXED ON STAGING 2026-12-15 (code cf78941 deployed, migration 0086 applied via `supabase db query -f`, denial test passed: PATCH role, PATCH other columns, super_admin insert and delete were all refused with 42501 for a signed-in customer, anon-key PATCH refused, own-row SELECT still works, health check #20 reads 0). STILL OPEN ON PRODUCTION until the code is deployed there and 0086 is applied (code first). Fix built 2026-12-14 on branch ProfilesLockdown. Found while designing instructor teaching tags. Established from the production catalog only; deliberately NOT exploited or tested with a write on any environment.
+
+**Second path found while fixing:** the INSERT policy `profiles_anon_insert_own` (`id = auth.uid()`, all 33 columns grantable) allowed the same escalation at signup: sign up, then insert your own profile with `role: "super_admin"`. Five server routes also wrote `profiles` with the caller's own session (bio, payout-email, whats-new-seen, account/archive, rollcall/refresh-my-code) and would have broken under a column lockdown. Staging has the same grants (31 columns).
+
+**Threat:** The policy `profiles_auth_update_own` allows UPDATE on a user's own row with `USING (id = auth.uid())` and `WITH CHECK (id = auth.uid())`. It restricts which ROW, not which COLUMNS. `authenticated` holds UPDATE on every column of `profiles` (33 of 33, including `role`, `is_lead_instructor`, `deactivated`, `daily_access_code`), and production has no trigger on `profiles` that guards them (`pg_trigger` returned no non-internal triggers). The app treats `profiles.role` as the sole source of authority.
+
+**Attack vector:** Anyone can create a customer account through the public booking flow, then send one authenticated request with their own session token to the REST API: `PATCH /rest/v1/profiles?id=eq.<own id>` with `{"role":"super_admin"}`. The next admin page load would resolve them as a super admin (payouts, refunds, customer PII, settings). No exploit tooling needed.
+
+**Why 9:** full privilege escalation to the highest role from a self-service account, trivial, and it also exposes money movement (payouts, refunds). Not 10 only because it was not demonstrated end to end and needs a signed-in account.
+
+**Root cause:** RLS policy written as row-ownership only; column privileges never narrowed after the table was created. The 0080 follow-up note ("anon's blanket write grants") covers `anon`, but this is the `authenticated` role and a live policy, not just a grant.
+
+**Fix built (server-only writes):** revoke INSERT/UPDATE/DELETE/TRUNCATE on `profiles` from anon, authenticated and PUBLIC, drop the two write policies (migration 0086), move every legitimate write to service-role routes, add health check #20 and the `no-client-profile-writes` source scan. See the "Profiles write lockdown" section of `feature-health-map.md`. Original proposal, kept for the record:
+
+**Proposed fix:** migration that revokes table-level UPDATE on `profiles` from `anon`/`authenticated` and re-grants UPDATE only on the columns a user may legitimately edit themselves (or a BEFORE UPDATE trigger that rejects changes to `role`, `is_lead_instructor`, `deactivated`, `daily_access_code`, `archived`, teaching tags unless the caller is `service_role`), plus a nightly health check and a source scan like THREAT-070's. First confirm which self-edit paths the browser client actually uses (account page, profile completion) so the re-grant does not break them.

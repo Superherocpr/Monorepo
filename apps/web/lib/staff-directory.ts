@@ -4,6 +4,7 @@
  */
 
 import type { UserRole } from "@/types/users";
+import { isTaggableRole, teachableTags, type TeachingTag } from "@/lib/teaching-tags";
 
 /** A staff member as shown on the internal directory page. */
 export interface DirectoryMember {
@@ -21,6 +22,12 @@ export interface DirectoryMember {
   directory_phone: string | null;
   /** Distinct class type names this person has completed as lead instructor, alphabetized. Empty if none. */
   classesTaught: string[];
+  /**
+   * What this person is set up to teach (lib/teaching-tags.ts): "all" for super admins,
+   * the tags they can teach (including what their tags cover) for instructors,
+   * managers and inspectors, and empty for an inspector with no tags ticked.
+   */
+  canTeach: "all" | TeachingTag[];
 }
 
 /** A role group as rendered on the directory page. */
@@ -81,6 +88,23 @@ export function resolveDirectoryPhone(member: DirectoryMember): string | null {
   if (override) return override;
   const real = member.phone?.trim();
   return real || null;
+}
+
+/**
+ * Works out what a directory card shows under "Can teach".
+ * Super admins can teach every class; instructors and managers can teach what
+ * their saved tags cover (BLS when none are saved). Inspectors may also teach, but
+ * only what has been ticked for them: with none saved they teach nothing.
+ * @param role - The person's role.
+ * @param storedTags - Teaching tags saved for them (may be empty).
+ * @returns "all", the teachable tags in display order, or an empty list.
+ */
+export function resolveCanTeach(
+  role: Exclude<UserRole, "customer">,
+  storedTags: readonly string[]
+): "all" | TeachingTag[] {
+  if (role === "super_admin") return "all";
+  return isTaggableRole(role) ? teachableTags(role, storedTags) : [];
 }
 
 /** One completed session row, as needed to build the classes-taught map. */

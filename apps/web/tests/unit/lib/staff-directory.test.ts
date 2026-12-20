@@ -1,12 +1,13 @@
 /**
- * Unit tests for groupStaffByRole, buildClassesTaughtMap, and
- * resolveDirectoryEmail: the grouping, sort, classes-taught, and
+ * Unit tests for groupStaffByRole, buildClassesTaughtMap, resolveCanTeach, and
+ * resolveDirectoryEmail: the grouping, sort, classes-taught, can-teach, and
  * email-override logic behind the Staff Directory page (/admin/directory).
  */
 import { describe, test, expect } from "vitest";
 import {
   groupStaffByRole,
   buildClassesTaughtMap,
+  resolveCanTeach,
   resolveDirectoryEmail,
   resolveDirectoryPhone,
   type DirectoryMember,
@@ -24,6 +25,7 @@ function member(overrides: Partial<DirectoryMember>): DirectoryMember {
     directory_email: null,
     directory_phone: null,
     classesTaught: [],
+    canTeach: ["bls", "super"],
     ...overrides,
   };
 }
@@ -173,5 +175,42 @@ describe("resolveDirectoryPhone", () => {
   test("an override rescues a profile whose real phone is empty", () => {
     const person = member({ phone: "", directory_phone: "222-222-2222" });
     expect(resolveDirectoryPhone(person)).toBe("222-222-2222");
+  });
+});
+
+describe("resolveCanTeach", () => {
+  test("super admins can teach all classes, whatever tags are stored", () => {
+    expect(resolveCanTeach("super_admin", [])).toBe("all");
+    expect(resolveCanTeach("super_admin", ["super"])).toBe("all");
+  });
+
+  test("an instructor with no tags saved shows BLS and the brand classes it covers", () => {
+    expect(resolveCanTeach("instructor", [])).toEqual(["bls", "super"]);
+  });
+
+  test("an ACLS instructor shows ACLS plus what ACLS covers, in display order", () => {
+    expect(resolveCanTeach("instructor", ["acls"])).toEqual(["bls", "acls", "super"]);
+  });
+
+  test("a PALS manager shows PALS plus BLS and the brand classes", () => {
+    expect(resolveCanTeach("manager", ["pals"])).toEqual(["bls", "pals", "super"]);
+  });
+
+  test("a Super Hero CPR only instructor shows only the brand classes, not BLS", () => {
+    expect(resolveCanTeach("instructor", ["super"])).toEqual(["super"]);
+  });
+
+  test("an inspector with no tags ticked teaches nothing, with no BLS default", () => {
+    expect(resolveCanTeach("inspector", [])).toEqual([]);
+  });
+
+  test("an inspector who also teaches shows what has been ticked for them", () => {
+    expect(resolveCanTeach("inspector", ["acls"])).toEqual(["bls", "acls", "super"]);
+    expect(resolveCanTeach("inspector", ["super"])).toEqual(["super"]);
+  });
+
+  test("customers never show anything", () => {
+    // @ts-expect-error customers are excluded from the directory type on purpose
+    expect(resolveCanTeach("customer", ["acls"])).toEqual([]);
   });
 });

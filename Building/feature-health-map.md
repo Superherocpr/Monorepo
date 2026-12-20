@@ -392,6 +392,7 @@ bookings.
 |---|---|---|---|---|---|---|---|
 | Sessions & scheduling | ✅✅ | ○ smoke | ✅ | ✅ | ✅✅ | — | Cron covers unclaimed escalation only. 2026-09-15: escalation digest now skips cancelled sessions with zero active bookings (was emailing super_admins about empty classes with no one to teach); unmarked rather than filtered so a later booking still triggers escalation |
 | **Class time correctness** | ✅✅ | — | — | ✅ | — | — | ⚠️ Unit-only; call-site gap fired 2026-08-23 — see note below |
+| **Open-class offers (cancel / customer-class-request)** | ✅✅ | — | ✅ | ✅ | ✅ | — | 2026-12-09 (branch CancelEmptyClassFix, migration 0085). Only classes with students are an opportunity (`lib/session-students.ts`: an active booking OR an unpaid group invoice with students, one definition shared by the cancel route, escalation cron, dashboard widget, session page and claim route), and offers only reach staff qualified for the class type (`lib/teaching-tags.ts`: tags bls, acls, pals, super; acls and pals cover bls, every tag covers super, super covers only brand classes; no tags saved means bls; tags live in a service-role-only table, not on `profiles`, because of THREAT-071; set from Change Role on the Staff page, shown on the Directory). Outcome-level unit tests assert who is emailed (empty class: nobody; ACLS class: not BLS-only staff, never the canceller; unpaid group invoice counts) and that `/claim` and `/accept-teach` reject the unqualified before touching the session. New health check #19 (`class_type_qualification_mismatch`, warning) catches an ACLS or PALS class type left requiring a lower tag. **Gaps:** no browser e2e of the widget/banner; migration 0085 must be applied BEFORE the code deploys (the code selects `class_types.required_tag`; the session detail query fails outright without it, the same way a missing column took session pages down on 2026-09-08); admins can still assign any instructor to any class from the session edit form (tags gate offers and claims only); which class types are Super Hero CPR brand classes is set by hand in Settings (none are set by the migration); adding a tag needs a developer (new migration loosening two CHECK constraints plus one edit to `lib/teaching-tags.ts`); tag changes keep no history beyond `granted_by`/`granted_at` on current rows; tags, not the role, decide offers and claims (`OFFER_ROLES` in `lib/teaching-tags.ts`); inspectors are now in `TEACHING_ROLES` so they get the instructor tools, and every check that limits "an instructor" to their own records goes through `isInstructorLevel()` (instructor + inspector), enforced by a source scan in `role-groups.test.ts`; inspectors show in instructor pickers and the public team page only once tagged (`withoutUntaggedInspectors`); not exercised: the instructor dashboard and My Class Sessions pages as an inspector in a browser, and a real claim then grade/payout by an inspector; a customer-class-request session that an instructor cancelled after accepting shows both banners (pre-existing, not changed) |
 | Class requests | — | — | — | ✅ | — | — | No test of any kind |
 | **Class finder walkthrough** | ✅✅ | **● outcome** | — | ✅ | — | — | ✅ Shipped 2026-09-08. Every branch asserted to its terminal destination; the course name only renders when a mapped slug resolved against the live catalog, so slug drift fails the suite. See note below |
 | **Home-base venue requests** | ✅ | **● outcome** | — | ✅ | ✅ | — | ✅ Shipped 2026-09-08 (migration 0069, staging only). A DB CHECK constraint makes the wrong shape unrepresentable; an outcome e2e drives the real submit-then-approve flow. See note below |
@@ -1108,6 +1109,51 @@ admin screen, cron or e2e test could ever have noticed it.
 against a real database (do a manual pass on staging before production). Nothing
 yet narrows `anon`'s table-level write privileges, which RLS alone blocks.
 // TODO: tighten anon/authenticated table privileges as a second layer.
+
+### Profiles write lockdown (added 2026-12-14, migration 0086, THREAT-071)
+
+`profiles.role` is the app's only source of authority, and `anon` and
+`authenticated` held INSERT and UPDATE on every column of it, with two RLS
+policies that only checked row ownership. Any signed-in visitor could make
+themselves a super admin from the browser. Migration 0086 revokes every write
+grant on `profiles` from `anon`, `authenticated` and `public`, and drops the two
+write policies. All legitimate writes now go through service-role API routes:
+signups through `/api/auth/register` (now IP-rate-limited), the customer
+Settings save through `PATCH /api/account/profile` (seven allowlisted columns),
+and the five self-service routes that used to write with the caller's session
+(profile/bio, profile/payout-email, profile/whats-new-seen, account/archive,
+rollcall/refresh-my-code) now use the admin client scoped to the verified id.
+
+| Signal | What it proves |
+|---|---|
+| Health check #20 `profiles_client_writable` (nightly canary, via migration 0086) | No table or column privilege INSERT/UPDATE/DELETE/TRUNCATE on `profiles` for anon, authenticated or PUBLIC, and no write policy for them. Reads the ACLs and `pg_policies` directly. Verified 10 breaches on BOTH databases before the migration (8 grants + 2 policies) |
+| `tests/unit/lib/no-client-profile-writes.test.ts` | Fails the build if browser code writes `profiles`, if server code writes it with a `createClient()` session client, or if a migration after 0086 re-grants write access or adds a write policy for browser roles. Mutation-checked: putting the session client back in the bio route fails the scan |
+| `tests/unit/api/account-profile.test.ts` | The new route refuses anonymous callers, writes only its seven columns however the body is padded (never `role`, `email`, `id`), only the caller's own row, never blanks phone, refuses archived/deactivated accounts |
+| `tests/unit/api/account-emails.test.ts` | `/api/auth/register` answers 429 to a flood from one IP and sends no email |
+
+**Gaps:** deploy order is code first, migration second; applied early, signups,
+Settings saves, bio/payout-email saves and code refresh fail with "permission
+denied". Migration 0085 must be applied before 0086 (0086 restates the whole
+health function). The post-migration denial test (a throwaway customer trying
+`PATCH role` and an insert with `role: "super_admin"` over the REST API) is run
+by hand, not automated. Staging: code deployed and 0086 applied 2026-12-15; the
+denial test passed (all writes refused with 42501, own-row read still works),
+the Settings save and account deletion still worked afterwards, and health
+check #20 reads 0. Also run in a browser on staging as a test instructor after
+the migration: code refresh, payout email, bio save and the what's-new mark-as-read
+all succeed and persist, and a test inspector's PATCH of its own role is refused
+(403) and it is bounced from /admin/staff and /admin/payouts. All four roles sign
+in and see their expected menus. Not exercised in a browser: the team signup page
+(needs a share link). Staging's profiles table lacks bio_slug and bio_published
+(31 columns vs production's 33), a difference that predates this work.
+Production: not yet applied. The in-process rate limiter is per serverless
+instance. Other tables still carry `anon`/`authenticated` write grants blocked
+only by RLS (0080 follow-up); `profiles` was the one where that meant privilege
+escalation. Nothing records role changes, so past abuse of the hole cannot be
+ruled out from data alone (production had 3 super admins and 6 instructors on
+2026-12-14; Nate confirmed all of them are expected, so no sign of past abuse).
+
+---
 
 ### Public /book without an instructor (added 2026-11-03)
 

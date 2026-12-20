@@ -8,6 +8,7 @@
  * Used by: admin sidebar nav for all staff roles.
  */
 
+import { isInstructorLevel } from "@/lib/auth/view-as-constants";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
@@ -52,7 +53,7 @@ export default async function SessionsPage({ searchParams }: SessionsPageProps) 
 
   const user = actor.user;
   const role = actor.effectiveRole;
-  const isInstructor = role === "instructor";
+  const isInstructor = isInstructorLevel(role);
 
   const admin = await createAdminClient();
 

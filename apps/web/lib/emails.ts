@@ -57,7 +57,7 @@ export interface EmailContent {
 
 /**
  * Sent to a newly created customer after they create an account in the booking flow.
- * Triggered by: POST /api/emails/welcome
+ * Triggered by: POST /api/auth/register
  * @param firstName - The customer's first name.
  */
 export function welcomeEmail({ firstName }: { firstName: string }): EmailContent {
@@ -596,6 +596,52 @@ export function staffInviteEmail({
       <p>Click the link below to set your password and activate your account.</p>
       <p><a href="${escapeHtml(actionLink)}">Set My Password →</a></p>
       <p>This link expires in 24 hours.</p>
+      ${payoutNote}
+      <p>- The SuperHeroCPR Team</p>
+    `),
+  };
+}
+
+/**
+ * Sent to an existing customer whose account an admin has made staff.
+ * Their password already works, so this links to login, not password setup.
+ * Triggered by: POST /api/staff/invite when promoteExisting is true.
+ * @param firstName       - Their first name.
+ * @param personalMessage - Optional personal message from the admin.
+ * @param roleLabel       - Human-readable role string (e.g. "Instructor").
+ * @param loginLink       - Link to the login page.
+ * @param isTeaching      - Whether to show the payout setup reminder.
+ */
+export function staffPromotedEmail({
+  firstName,
+  personalMessage,
+  roleLabel,
+  loginLink,
+  isTeaching,
+}: {
+  firstName: string;
+  personalMessage: string | null;
+  roleLabel: string;
+  loginLink: string;
+  isTeaching: boolean;
+}): EmailContent {
+  const safePersonalMessage = personalMessage?.trim()
+    ? `<p>${escapeHtml(personalMessage.trim())}</p>`
+    : "";
+  const payoutNote = isTeaching
+    ? `<p><strong>Important:</strong> Once you log in, add the PayPal email where you'd like
+       your teaching payouts sent. You'll need it before you can send invoices. Open
+       Payout Settings in the admin menu to get set up.</p>`
+    : "";
+
+  return {
+    subject: "You've joined the SuperHeroCPR team",
+    html: wrapEmail(`
+      <h1>Welcome to the SuperHeroCPR team, ${escapeHtml(firstName.trim())}!</h1>
+      ${safePersonalMessage}
+      <p>Your existing account now has the role of <strong>${escapeHtml(roleLabel)}</strong>.</p>
+      <p>Sign in with your usual email and password to get to the admin area.</p>
+      <p><a href="${escapeHtml(loginLink)}">Sign In →</a></p>
       ${payoutNote}
       <p>- The SuperHeroCPR Team</p>
     `),

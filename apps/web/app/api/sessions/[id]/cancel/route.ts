@@ -8,11 +8,20 @@
  * can claim it first-come-first-serve via POST /api/sessions/[id]/claim.
  * Location is left untouched — it only changes when someone claims the class.
  *
- * On success, emails (best-effort):
- *   1. All admin/manager profiles
- *   2. All active instructor/manager/super_admin profiles (the claim opportunity) —
- *      only sent when at least one student has already booked the session; if there
- *      are no bookings there is nothing to claim, so the email is suppressed.
+ * Only cancellations of classes that have students matter (see
+ * lib/session-students.ts: an active booking, or an unpaid group invoice with
+ * students). An empty class is simply cancelled: no emails go out and it never
+ * becomes a claimable opportunity (the dashboard widget, banner and claim route
+ * apply the same rule).
+ *
+ * For a class with students, emails (best-effort):
+ *   1. All active super_admin/manager profiles (the cancellation notice)
+ *   2. Active staff who are QUALIFIED for this class type (the claim opportunity),
+ *      per lib/teaching-tags.ts: a BLS-only instructor is not told about an ACLS
+ *      class; super_admins always qualify. Whoever cancelled is left out, so
+ *      they are not offered their own class back. If nobody else is qualified
+ *      this email simply has no recipients; the admin notice above and the
+ *      48-hour escalation cron still cover it.
  *
  * Enrolled students are NOT emailed at cancellation time — they only hear about
  * this once a new instructor claims the class (POST /api/sessions/[id]/claim),
@@ -32,7 +41,9 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { sessionCancelledAdminEmail, openOpportunityInstructorEmail } from "@/lib/emails";
 import { msUntilClass } from "@/lib/business-time";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { TEACHING_ROLES, isInstructorLevel } from "@/lib/auth/view-as-constants";
+import { sessionHasStudents } from "@/lib/session-students";
+import { getQualifiedTeachers, requiredTagOf } from "@/lib/teaching-tags";
 
 /** Route handler params from the dynamic [id] segment. */
 interface Params {
@@ -74,7 +85,7 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     .select(
       `
       id, instructor_id, status, starts_at,
-      class_types ( name ),
+      class_types ( name, required_tag ),
       locations ( name, city, state )
     `
     )
@@ -92,7 +103,7 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
     );
   }
 
-  if (actor.effectiveRole === "instructor") {
+  if (isInstructorLevel(actor.effectiveRole)) {
     if (session.instructor_id !== actor.user.id) {
       return NextResponse.json(
         { data: null, error: "You may only cancel your own sessions." },
@@ -143,29 +154,35 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
 
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? "https://superherocpr.com";
 
-  const classType = session.class_types as unknown as { name: string } | null;
+  const classType = session.class_types as unknown as {
+    name: string;
+    required_tag: string | null;
+  } | null;
   const location = session.locations as unknown as { name: string; city: string; state: string } | null;
 
-  const [{ data: adminProfiles }, { data: instructorProfiles }, { count: bookingCount }] =
-    await Promise.all([
-      admin
-        .from("profiles")
-        .select("email")
-        .in("role", ["super_admin", "manager"])
-        .eq("deactivated", false),
-      admin
-        .from("profiles")
-        .select("email")
-        .in("role", TEACHING_ROLES)
-        .eq("deactivated", false),
-      // Only send the instructor opportunity email when students have already booked;
-      // an empty class has no one to teach, so notifying instructors is unnecessary noise.
-      admin
-        .from("bookings")
-        .select("id", { count: "exact", head: true })
-        .eq("session_id", sessionId)
-        .eq("cancelled", false),
-    ]);
+  // An empty class is just a plain cancelled class: nobody is notified. If the
+  // check itself fails, notify anyway: a missed real cancellation is worse than
+  // one spurious email.
+  let hasStudents = true;
+  try {
+    hasStudents = await sessionHasStudents(admin, sessionId);
+  } catch (err) {
+    console.error("[sessions/cancel] Could not check for students, notifying anyway:", err);
+  }
+  if (!hasStudents) {
+    return NextResponse.json({ data: { ok: true } });
+  }
+
+  const [{ data: adminProfiles }, qualifiedTeachers] = await Promise.all([
+    admin
+      .from("profiles")
+      .select("email")
+      .in("role", ["super_admin", "manager"])
+      .eq("deactivated", false),
+    getQualifiedTeachers(admin, requiredTagOf(classType?.required_tag), {
+      excludeProfileId: actor.user.id,
+    }),
+  ]);
 
   if (classType && location) {
     const adminEmails = (adminProfiles ?? []).map((p) => p.email).filter(Boolean);
@@ -188,8 +205,8 @@ export async function POST(request: Request, { params }: Params): Promise<Respon
       });
     }
 
-    const instructorEmails = (instructorProfiles ?? []).map((p) => p.email).filter(Boolean);
-    if ((bookingCount ?? 0) > 0 && instructorEmails.length > 0) {
+    const instructorEmails = qualifiedTeachers.map((t) => t.email);
+    if (instructorEmails.length > 0) {
       const opportunityEmail = openOpportunityInstructorEmail({
         className: classType.name,
         sessionDate: session.starts_at,

@@ -1,11 +1,10 @@
 /**
  * Send tests for the account-lifecycle email routes.
  *
- * These four routes are thin, which is exactly why they had no tests and why
+ * These three routes are thin, which is exactly why they had no tests and why
  * the sends were worth pinning down: each one exists almost entirely to put a
  * single email in front of a person, so a dropped send leaves no other trace.
  *
- *   POST /api/emails/welcome                    — booking-flow account creation
  *   POST /api/auth/register                     — public self-service signup
  *   POST /api/customers/[id]/send-password-reset — staff resets a customer
  *   POST /api/staff/[id]/resend-invite           — admin re-invites staff
@@ -33,7 +32,6 @@ vi.mock("@/lib/auth/effective-role", () => ({
   requireApiRole: vi.fn(),
 }));
 
-import { POST as welcomePOST } from "@/app/api/emails/welcome/route";
 import { POST as registerPOST } from "@/app/api/auth/register/route";
 import { POST as resetPOST } from "@/app/api/customers/[id]/send-password-reset/route";
 import { POST as resendInvitePOST } from "@/app/api/staff/[id]/resend-invite/route";
@@ -70,55 +68,6 @@ beforeEach(() => {
   sendEmailMock.mockResolvedValue({ sent: true, id: "email-1" });
   (requireApiRole as ReturnType<typeof vi.fn>).mockResolvedValue({
     actor: { user: { id: USER_ID }, profile: {}, effectiveRole: "super_admin" },
-  });
-});
-
-describe("POST /api/emails/welcome", () => {
-  test("sends the welcome email to the new customer", async () => {
-    const res = await welcomePOST(
-      jsonRequest("https://superherocpr.com/api/emails/welcome", {
-        firstName: "Dana",
-        email: "dana@example.com",
-      })
-    );
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ success: true, emailSent: true });
-
-    expect(sendEmailMock).toHaveBeenCalledTimes(1);
-    const call = sendEmailMock.mock.calls[0][0] as {
-      context: string;
-      to: string;
-      subject: string;
-      html: string;
-    };
-    expect(call.context).toBe("emails/welcome");
-    expect(call.to).toBe("dana@example.com");
-    expect(call.html).toContain("Dana");
-  });
-
-  test("reports emailSent:false rather than pretending, when the send fails", async () => {
-    sendEmailMock.mockResolvedValue({ sent: false, reason: "failed", error: "boom" });
-
-    const res = await welcomePOST(
-      jsonRequest("https://superherocpr.com/api/emails/welcome", {
-        firstName: "Dana",
-        email: "dana@example.com",
-      })
-    );
-
-    // The booking flow must not be blocked, but it must not be lied to either.
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ success: true, emailSent: false });
-  });
-
-  test("sends nothing when required fields are missing", async () => {
-    const res = await welcomePOST(
-      jsonRequest("https://superherocpr.com/api/emails/welcome", { firstName: "Dana" })
-    );
-
-    expect(res.status).toBe(400);
-    expect(sendEmailMock).not.toHaveBeenCalled();
   });
 });
 
@@ -192,6 +141,24 @@ describe("POST /api/auth/register", () => {
 
     // Phone is required on every account in this system.
     expect(res.status).toBe(400);
+    expect(sendEmailMock).not.toHaveBeenCalled();
+  });
+
+  // Keep this last in the block: it exhausts the per-IP bucket on purpose. The
+  // admin createUser call has no Supabase-side throttling and every success
+  // mails an address, so an open endpoint could be used to spam both.
+  test("refuses a flood from one IP with 429 and sends nothing", async () => {
+    mockSignupClient();
+    const statuses: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      const res = await registerPOST(
+        jsonRequest("https://superherocpr.com/api/auth/register", { ...validBody, phone: "" })
+      );
+      statuses.push(res.status);
+    }
+
+    expect(statuses).toContain(429);
+    expect(statuses.at(-1)).toBe(429);
     expect(sendEmailMock).not.toHaveBeenCalled();
   });
 });

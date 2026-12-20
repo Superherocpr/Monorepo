@@ -338,79 +338,26 @@ router.push('/book/create-account')
   - Password strength indicator (simple: weak / good / strong based on length + character variety)
   - `"Create Account & Continue"` button
 
-**On submit:**
+**On submit:** the browser never writes to `profiles` (THREAT-071). It posts to
+the server, then signs in:
 ```typescript
-// 1. Create Supabase auth user
-const { data: authData, error: authError } = await supabase.auth.signUp({
-  email: store.customerDetails.email,
-  password,
-})
-if (authError) { /* show error */ return }
-
-// 2. Insert profile record
-const { error: profileError } = await supabase
-  .from('profiles')
-  .insert({
-    id: authData.user!.id,
-    first_name: store.customerDetails.firstName,
-    last_name: store.customerDetails.lastName,
-    email: store.customerDetails.email,
-    phone: store.customerDetails.phone,
-    address: store.customerDetails.address,
-    city: store.customerDetails.city,
-    state: store.customerDetails.state,
-    zip: store.customerDetails.zip,
-    role: 'customer',
-  })
-if (profileError) { /* show error */ return }
-
-// 3. Send welcome email via API route
-await fetch('/api/emails/welcome', {
+// 1. Server creates the auth user, inserts the customer profile (role is
+//    hardcoded to 'customer') and sends the welcome email.
+const res = await fetch('/api/auth/register', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    firstName: store.customerDetails.firstName,
-    email: store.customerDetails.email,
-  }),
+  body: JSON.stringify({ firstName, lastName, email, phone, password }),
 })
+if (!res.ok) { /* show the error from the response */ return }
 
-// 4. Update store
+// 2. Sign in so the booking continues under the new session
+const { data: authData } = await supabase.auth.signInWithPassword({ email, password })
+
+// 3. Update store, then continue to payment
 setBookingStore({ customerId: authData.user!.id })
-
-// 5. Navigate to payment
-router.push('/book/payment')
 ```
 
----
-
-## API Route — Welcome Email
-
-**File:** `app/api/emails/welcome/route.ts`
-
-```typescript
-import { Resend } from 'resend'
-
-const resend = new Resend(process.env.RESEND_API_KEY)
-
-export async function POST(request: Request) {
-  const { firstName, email } = await request.json()
-
-  await resend.emails.send({
-    from: 'Superhero CPR <noreply@superherocpr.com>',
-    to: email,
-    subject: 'Welcome to Superhero CPR!',
-    html: `
-      <h1>Welcome, ${firstName}!</h1>
-      <p>Your Superhero CPR account has been created successfully.</p>
-      <p>You can now book classes, view your certifications, and manage your account at <a href="https://superherocpr.com/dashboard">superherocpr.com</a>.</p>
-      <p>See you in class!</p>
-      <p>— The Superhero CPR Team</p>
-    `,
-  })
-
-  return Response.json({ success: true })
-}
-```
+The welcome email is sent by `POST /api/auth/register`, not by a separate route.
 
 ---
 

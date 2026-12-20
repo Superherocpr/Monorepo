@@ -7,11 +7,13 @@
  * Fully server-rendered: no client components.
  */
 
+import { isInstructorLevel } from "@/lib/auth/view-as-constants";
 import { countUnansweredContacts } from "@/lib/contact-unanswered";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
 import { ensureCurrentAccessCode } from "@/lib/access-code";
+import { filterClaimableOpportunities } from "@/lib/open-opportunities";
 import InstructorDashboard from "../_components/dashboard/InstructorDashboard";
 import type {
   TodaySession,
@@ -117,11 +119,13 @@ function buildActivePromoCodes(rows: unknown[]): ActivePromoCode[] {
 /**
  * Loads one teaching-role user's own dashboard data: today's approved classes,
  * completed classes with ungraded students, unpaid invoices, open opportunities
- * anyone may claim, and active promo codes. Read-only.
+ * this person may claim (class has students AND they are qualified for the class
+ * type, see lib/open-opportunities.ts), and active promo codes. Read-only.
  * Shared by the instructor dashboard and the manager dashboard's "My Teaching"
  * section, so a manager who teaches sees exactly what an instructor sees.
  * @param admin - Service-role Supabase client.
  * @param userId - The teaching user's profile id.
+ * @param viewerRole - The role they are acting as (decides which open classes they qualify for).
  * @param dailyAccessCode - The user's current rollcall code (already refreshed if stale).
  * @param dailyAccessCodeGeneratedAt - When that code was generated.
  * @returns Props for InstructorTeachingWidgets.
@@ -129,6 +133,7 @@ function buildActivePromoCodes(rows: unknown[]): ActivePromoCode[] {
 async function fetchInstructorTeachingData(
   admin: Awaited<ReturnType<typeof createAdminClient>>,
   userId: string,
+  viewerRole: string,
   dailyAccessCode: string | null,
   dailyAccessCodeGeneratedAt: string | null
 ): Promise<InstructorTeachingData> {
@@ -170,10 +175,11 @@ async function fetchInstructorTeachingData(
       .eq("status", "sent")
       .order("created_at", { ascending: false }),
 
-    // Cancelled sessions with no instructor yet: open for any instructor to claim
+    // Cancelled sessions with no instructor yet. Narrowed below to the ones that
+    // have students and that this person is qualified to teach.
     admin
       .from("class_sessions")
-      .select("id, starts_at, class_types ( name ), locations ( name, city )")
+      .select("id, starts_at, class_types ( name, required_tag ), locations ( name, city )")
       .eq("status", "cancelled")
       .is("instructor_id", null)
       .order("starts_at"),
@@ -207,11 +213,19 @@ async function fetchInstructorTeachingData(
       ).filter((r) => r.grade === null).length,
     }));
 
+  const openOpportunities = await filterClaimableOpportunities(
+    admin,
+    (rawOpenOpportunities ?? []) as unknown as (OpenOpportunity & {
+      class_types: { name: string; required_tag?: string | null } | null;
+    })[],
+    { userId, role: viewerRole }
+  );
+
   return {
     todaySessions: (rawTodaySessions ?? []) as unknown as TodaySession[],
     pendingGrades,
     pendingInvoices: (pendingInvoices ?? []) as unknown as PendingInvoice[],
-    openOpportunities: (rawOpenOpportunities ?? []) as unknown as OpenOpportunity[],
+    openOpportunities,
     dailyAccessCode,
     dailyAccessCodeGeneratedAt,
     activePromoCodes: buildActivePromoCodes(rawActivePromoCodes ?? []),
@@ -256,10 +270,11 @@ export default async function AdminDashboardPage() {
   const role = actor.effectiveRole;
 
   // ── Instructor Dashboard ────────────────────────────────────────────────────
-  if (role === "instructor") {
+  if (isInstructorLevel(role)) {
     const teaching = await fetchInstructorTeachingData(
       admin,
       user.id,
+      role,
       accessCode,
       accessCodeGeneratedAt
     );
@@ -383,7 +398,7 @@ export default async function AdminDashboardPage() {
     // batch below. null for super admins, whose dashboard has its own widgets.
     const managerTeachingPromise =
       role === "manager"
-        ? fetchInstructorTeachingData(admin, user.id, accessCode, accessCodeGeneratedAt)
+        ? fetchInstructorTeachingData(admin, user.id, role, accessCode, accessCodeGeneratedAt)
         : null;
 
     const [
@@ -636,17 +651,14 @@ export default async function AdminDashboardPage() {
     );
   }
 
-  // ── Inspector placeholder ──────────────────────────────────────────────────
+  // Every staff role above has its own dashboard (inspectors who teach share the
+  // instructor one), so nothing reaches here in practice. A neutral fallback keeps
+  // an unrecognised staff role from seeing a blank page.
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-gray-900">
         Welcome, {profile.first_name}
       </h1>
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
-        <p className="text-sm text-gray-500">
-          Inspector view coming soon. You currently have read-only access.
-        </p>
-      </div>
     </div>
   );
 }

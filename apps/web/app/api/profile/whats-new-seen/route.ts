@@ -9,7 +9,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole, STAFF_ROLES } from "@/lib/auth/effective-role";
 import { CHANGELOG } from "@/content/changelog";
 import { latestVersion } from "@/lib/changelog";
@@ -27,8 +27,10 @@ export async function POST() {
   const version = latestVersion(CHANGELOG);
   if (!version) return NextResponse.json({ data: { version: null }, error: null });
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  // Service-role write scoped to the verified caller's own id (browser sessions
+  // hold no write access to profiles, THREAT-071).
+  const admin = await createAdminClient();
+  const { error } = await admin
     .from("profiles")
     .update({ whats_new_seen_version: version })
     .eq("id", actor.user.id);

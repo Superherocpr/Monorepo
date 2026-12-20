@@ -6,13 +6,16 @@
  * generates a password setup link, and sends a welcome email.
  * Phone is required — instructors' numbers appear in customer booking emails.
  * Super Admin role is blocked here — staff must be promoted manually after creation.
+ * If the email already belongs to a customer (common: staff who booked a class
+ * first), the route replies 409 with code "existing_customer"; re-sending with
+ * promoteExisting: true changes that account's role instead of creating one.
  */
 
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { OWNER_EMAILS } from "@/lib/constants";
 import { sendEmail } from "@/lib/send-email";
-import { staffInviteEmail } from "@/lib/emails";
+import { staffInviteEmail, staffPromotedEmail } from "@/lib/emails";
 import { isTeachingRole } from "@/lib/auth/view-as-constants";
 import type { UserRole } from "@/types/users";
 
@@ -22,8 +25,6 @@ import type { UserRole } from "@/types/users";
  * @param request - POST body: { firstName, lastName, email, phone, role, personalMessage? }
  */
 export async function POST(request: Request) {
-  const supabase = await createClient();
-
   // ── Auth & role check ──────────────────────────────────────────────────────
   const authResult = await requireApiRole(["super_admin"]);
   if ("error" in authResult) return authResult.error;
@@ -32,20 +33,21 @@ export async function POST(request: Request) {
 
   // ── Parse and validate body ────────────────────────────────────────────────
   const body = await request.json();
-  const { firstName, lastName, email, phone, role, personalMessage } = body as {
+  const { firstName, lastName, email: rawEmail, phone, role, personalMessage, promoteExisting } = body as {
     firstName: string;
     lastName: string;
     email: string;
     phone: string;
     role: string;
     personalMessage?: string;
+    promoteExisting?: boolean;
   };
 
   // Phone is required for every account in this system, staff included. Staff
   // used to be created without one, which left instructors with a null phone —
   // and the booking confirmation email prints the instructor's number to the
   // customer, so those accounts were the source of "Call us at null".
-  if (!firstName?.trim() || !lastName?.trim() || !email?.trim() || !phone?.trim() || !role) {
+  if (!firstName?.trim() || !lastName?.trim() || !rawEmail?.trim() || !phone?.trim() || !role) {
     return Response.json(
       { success: false, error: "Missing required fields." },
       { status: 400 }
@@ -58,28 +60,89 @@ export async function POST(request: Request) {
     return Response.json({ success: false, error: "Invalid role." }, { status: 400 });
   }
 
+  // Auth lowercases emails, so compare and store the same way.
+  const email = rawEmail.trim().toLowerCase();
+
   // Owner emails are reserved — cannot be used for new accounts
-  if (OWNER_EMAILS.includes(email.toLowerCase())) {
+  if (OWNER_EMAILS.includes(email)) {
     return Response.json({ success: false, error: "This email is reserved." }, { status: 409 });
   }
 
   // ── Duplicate email check ──────────────────────────────────────────────────
-  const { data: existing } = await supabase
+  // Must use the admin client: the session client is subject to RLS, and the only
+  // profiles SELECT policy is "read own row", so a super admin could never see
+  // anyone else's profile and this check silently passed for every email.
+  const adminSupabase = await createAdminClient();
+
+  const { data: existing } = await adminSupabase
     .from("profiles")
-    .select("id")
+    .select("id, role, first_name, last_name, archived")
     .eq("email", email)
     .maybeSingle();
 
   if (existing) {
-    return Response.json(
-      { success: false, error: "An account with this email already exists." },
-      { status: 409 }
-    );
+    if (existing.role !== "customer" || existing.archived) {
+      return Response.json(
+        {
+          success: false,
+          error: existing.archived
+            ? "An archived account with this email exists. Restore or remove it first."
+            : "This person is already on the team.",
+        },
+        { status: 409 }
+      );
+    }
+
+    // A customer account: ask the admin to confirm before changing anything.
+    if (promoteExisting !== true) {
+      return Response.json(
+        {
+          success: false,
+          code: "existing_customer",
+          existingName: `${existing.first_name} ${existing.last_name}`.trim(),
+          error: "This person already has a customer account.",
+        },
+        { status: 409 }
+      );
+    }
+
+    // Keep the customer's own name and booking history; only the role and the
+    // phone (printed on booking confirmations for instructors) are set here.
+    const { error: promoteError } = await adminSupabase
+      .from("profiles")
+      .update({ role, phone: phone.trim(), updated_at: new Date().toISOString() })
+      .eq("id", existing.id)
+      .eq("role", "customer");
+
+    if (promoteError) {
+      console.error("[staff/invite] promote customer failed:", promoteError);
+      return Response.json(
+        { success: false, error: "Failed to update the account." },
+        { status: 500 }
+      );
+    }
+
+    const promoRoleLabel =
+      role === "instructor" ? "Instructor" : role === "manager" ? "Manager" : "Inspector";
+    const promoBaseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? "https://superherocpr.com";
+    const promoMail = staffPromotedEmail({
+      firstName: existing.first_name,
+      personalMessage: personalMessage ?? null,
+      roleLabel: promoRoleLabel,
+      loginLink: `${promoBaseUrl}/login`,
+      isTeaching: isTeachingRole(role as UserRole),
+    });
+    const promoResult = await sendEmail({
+      context: "staff/invite-promoted",
+      to: email,
+      subject: promoMail.subject,
+      html: promoMail.html,
+    });
+
+    return Response.json({ success: true, emailSent: promoResult.sent, promoted: true });
   }
 
   // ── Create auth user ───────────────────────────────────────────────────────
-  const adminSupabase = await createAdminClient();
-
   // A random temp password is set — the user will replace it via the setup link
   const tempPassword = crypto.randomUUID();
   const { data: authData, error: authError } = await adminSupabase.auth.admin.createUser({
@@ -87,6 +150,14 @@ export async function POST(request: Request) {
     password: tempPassword,
     email_confirm: true,
   });
+
+  if (authError?.code === "email_exists") {
+    // Backstop for an auth user the profiles check could not match.
+    return Response.json(
+      { success: false, error: "An account with this email already exists." },
+      { status: 409 }
+    );
+  }
 
   if (authError || !authData.user) {
     console.error("[staff/invite] auth.admin.createUser failed:", authError);

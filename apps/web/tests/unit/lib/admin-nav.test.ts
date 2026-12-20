@@ -53,8 +53,12 @@ describe("sidebar menu per role", () => {
     ]);
   });
 
-  test("inspector keeps the original flat menu", () => {
-    expect(menuFor("inspector")).toEqual(["TOP: Dashboard, What's New, Directory"]);
+  test("inspector gets the same menu as an instructor, because inspectors teach too", () => {
+    expect(menuFor("inspector")).toEqual([
+      "TOP: Dashboard, What's New, My Class Sessions, Rollcall, Directory, Settings",
+      "PAYROLL: Payout Settings",
+    ]);
+    expect(menuFor("inspector")).toEqual(menuFor("instructor"));
   });
 });
 

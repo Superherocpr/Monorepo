@@ -15,7 +15,10 @@
  *      travel_fee=request's travel_fee, class_request_id=request.id)
  *   4. Updating class_requests: status='approved', session_id=newSession.id
  *   5. Emailing the customer that their request was approved
- *   6. Emailing all active instructors with the class opportunity (first-come-first-serve)
+ *   6. Emailing the active staff QUALIFIED for the class type with the class
+ *      opportunity (first-come-first-serve): lib/teaching-tags.ts, so a BLS-only
+ *      instructor is not offered an ACLS customer-class-request. super_admins
+ *      always qualify.
  *
  * Returns { data: { sessionId } } on success.
  */
@@ -30,7 +33,7 @@ import {
 } from "@/lib/emails";
 import { PREFERRED_TIME_LABELS } from "@/types/class-requests";
 import type { PreferredTimeOfDay, VenueMode } from "@/types/class-requests";
-import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { getQualifiedTeachers, requiredTagOf } from "@/lib/teaching-tags";
 
 /** Route handler params from the dynamic [id] segment. */
 interface Params {
@@ -57,7 +60,7 @@ export async function POST(_request: Request, { params }: Params): Promise<Respo
       group_size, venue_mode, venue_location_id,
       venue_name, venue_address, venue_city, venue_state, venue_zip,
       travel_fee, customer_id, class_type_id,
-      class_types ( id, name, duration_minutes, max_capacity, price ),
+      class_types ( id, name, duration_minutes, max_capacity, price, required_tag ),
       profiles ( id, first_name, last_name, email )
     `)
     .eq("id", id)
@@ -84,6 +87,7 @@ export async function POST(_request: Request, { params }: Params): Promise<Respo
     duration_minutes: number;
     max_capacity: number;
     price: number;
+    required_tag: string | null;
   } | null;
 
   const customer = classRequest.profiles as unknown as {
@@ -259,16 +263,9 @@ export async function POST(_request: Request, { params }: Params): Promise<Respo
     baseUrl,
   });
 
-  // Fetch all active instructors (instructor, manager, super_admin)
-  const { data: instructorProfiles } = await admin
-    .from("profiles")
-    .select("email")
-    .in("role", TEACHING_ROLES)
-    .eq("deactivated", false);
-
-  const instructorEmails = (instructorProfiles ?? [])
-    .map((p) => p.email)
-    .filter(Boolean);
+  // Offer the class only to active staff qualified for its class type.
+  const qualifiedTeachers = await getQualifiedTeachers(admin, requiredTagOf(classType.required_tag));
+  const instructorEmails = qualifiedTeachers.map((t) => t.email);
 
   await sendEmails([
     {

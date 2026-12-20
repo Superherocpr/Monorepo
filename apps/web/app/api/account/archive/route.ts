@@ -7,7 +7,7 @@
  * Does NOT delete the auth user — records are preserved for certification history.
  */
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/send-email";
 import { accountDeletedEmail } from "@/lib/emails";
 
@@ -25,14 +25,19 @@ export async function POST() {
     );
   }
 
+  // Browser sessions hold no write access to profiles (THREAT-071), so the
+  // archive is written with the service-role client, scoped to the verified
+  // caller's own id.
+  const admin = await createAdminClient();
+
   // Fetch profile for the email before archiving
-  const { data: profile } = await supabase
+  const { data: profile } = await admin
     .from("profiles")
     .select("first_name, email")
     .eq("id", user.id)
     .single();
 
-  const { error } = await supabase
+  const { error } = await admin
     .from("profiles")
     .update({
       archived: true,

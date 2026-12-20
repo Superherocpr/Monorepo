@@ -17,7 +17,8 @@ import type {
   LocationOption,
   InstructorOption,
 } from "../new/_components/CreateSessionClient";
-import { TEACHING_ROLES, isTeachingRole } from "@/lib/auth/view-as-constants";
+import { TEACHING_ROLES, isTeachingRole, isInstructorLevel } from "@/lib/auth/view-as-constants";
+import { withoutUntaggedInspectors } from "@/lib/teaching-tags";
 
 /**
  * Server component: authenticates the user, fetches form option data,
@@ -32,7 +33,7 @@ export default async function BulkSessionPage(): Promise<React.ReactElement> {
   }
 
   const profile = actor.profile;
-  const isInstructor = actor.effectiveRole === "instructor";
+  const isInstructor = isInstructorLevel(actor.effectiveRole);
 
   const admin = await createAdminClient();
 
@@ -77,12 +78,14 @@ export default async function BulkSessionPage(): Promise<React.ReactElement> {
   if (!isInstructor) {
     const { data: rawInstructors } = await admin
       .from("profiles")
-      .select("id, first_name, last_name")
+      .select("id, first_name, last_name, role")
       .in("role", TEACHING_ROLES)
       .eq("deactivated", false)
       .order("first_name");
+    // An inspector is offered as an instructor only once they have a teaching tag.
+    const teachingInstructors = await withoutUntaggedInspectors(admin, rawInstructors ?? []);
 
-    instructors = (rawInstructors ?? []).map((i) => ({
+    instructors = teachingInstructors.map((i) => ({
       id: i.id as string,
       first_name: i.first_name as string,
       last_name: i.last_name as string,

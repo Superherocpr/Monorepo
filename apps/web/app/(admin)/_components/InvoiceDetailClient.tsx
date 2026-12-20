@@ -140,6 +140,7 @@ export default function InvoiceDetailClient({
   // Edit form fields are strings so a half-typed number is not forced to 0 while typing.
   const [editName, setEditName] = useState(invoice.recipient_name);
   const [editEmail, setEditEmail] = useState(invoice.recipient_email);
+  const [editCompany, setEditCompany] = useState(invoice.company_name ?? "");
   const [editStudents, setEditStudents] = useState(String(invoice.student_count));
   const [editPrice, setEditPrice] = useState(String(invoice.amount_per_student));
   const [editTravel, setEditTravel] = useState(String(Number(invoice.travel_fee)));
@@ -228,6 +229,7 @@ export default function InvoiceDetailClient({
   function openEdit() {
     setEditName(invoice.recipient_name);
     setEditEmail(invoice.recipient_email);
+    setEditCompany(invoice.company_name ?? "");
     setEditStudents(String(invoice.student_count));
     setEditPrice(String(Number(invoice.amount_per_student)));
     setEditTravel(String(Number(invoice.travel_fee)));
@@ -238,6 +240,8 @@ export default function InvoiceDetailClient({
   // Flat team invoices are stored with 0 students; their price is the whole
   // flat amount, so there is no student count to edit or multiply by.
   const isFlat = invoice.student_count === 0;
+  // Only group invoices have a company name to edit.
+  const isGroup = invoice.invoice_type === "group";
 
   const editTotal = computeInvoiceTotal(
     isFlat ? 1 : Number(editStudents) || 0,
@@ -257,6 +261,7 @@ export default function InvoiceDetailClient({
         invoiceId: invoice.id,
         recipientName: editName,
         recipientEmail: editEmail,
+        ...(isGroup && { companyName: editCompany }),
         studentCount: isFlat ? 0 : Number(editStudents),
         amountPerStudent: Number(editPrice),
         travelFee: Number(editTravel) || 0,
@@ -610,6 +615,7 @@ export default function InvoiceDetailClient({
                 {([
                   ["edit-name", "Recipient name", "text", editName, setEditName],
                   ["edit-email", "Recipient email", "email", editEmail, setEditEmail],
+                  ["edit-company", "Company name", "text", editCompany, setEditCompany],
                   ["edit-students", "Students", "number", editStudents, setEditStudents],
                   [
                     "edit-price",
@@ -621,6 +627,7 @@ export default function InvoiceDetailClient({
                   ["edit-travel", "Travel fee ($)", "number", editTravel, setEditTravel],
                 ] as const)
                   .filter(([id]) => !(isFlat && id === "edit-students"))
+                  .filter(([id]) => !(!isGroup && id === "edit-company"))
                   .map(([id, label, type, value, setValue]) => (
                   <div key={id}>
                     <label htmlFor={id} className="block text-xs font-medium text-gray-500 mb-1">
@@ -655,7 +662,9 @@ export default function InvoiceDetailClient({
                   <button
                     type="button"
                     onClick={handleEdit}
-                    disabled={loading || !editName.trim() || !editEmail.trim()}
+                    disabled={
+                      loading || !editName.trim() || !editEmail.trim() || (isGroup && !editCompany.trim())
+                    }
                     className="flex-1 px-3 py-1.5 bg-blue-600 text-white text-sm rounded-md hover:bg-blue-700 disabled:opacity-50"
                   >
                     {loading ? "Saving…" : "Save and Send"}

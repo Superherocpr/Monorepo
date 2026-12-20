@@ -7,15 +7,15 @@
  * and wants a new one, or testing during development).
  */
 
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
 import { requireApiRole } from "@/lib/auth/effective-role";
 import { assignFreshAccessCode } from "@/lib/access-code";
 import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
 
 /**
  * Regenerates the calling instructor's daily_access_code and returns the new value.
- * Uses the authenticated user's own session — no service role needed since the
- * user is updating their own profile row.
+ * Writes with the service-role client, scoped to the verified caller's own id:
+ * browser sessions hold no write access to profiles (THREAT-071).
  * @param _request - No body required
  */
 export async function POST(_request: Request) {
@@ -26,12 +26,12 @@ export async function POST(_request: Request) {
   if ("error" in authResult) return authResult.error;
   const user = authResult.actor.user;
 
-  const supabase = await createClient();
+  const admin = await createAdminClient();
 
   // ── Generate and persist the new code ────────────────────────────────────
   // Shared helper: crypto-random code, retries on unique-index collision.
-  // Updates own profile row using the authenticated session (RLS: own row).
-  const { data, error } = await assignFreshAccessCode(supabase, user.id);
+  // Updates only the caller's own profile row; the id comes from the verified session.
+  const { data, error } = await assignFreshAccessCode(admin, user.id);
 
   if (data === null) {
     console.error("[refresh-my-code] Update failed:", error);

@@ -16,6 +16,7 @@ import PaymentsClient, {
   type PaymentsPageData,
 } from "@/app/(admin)/_components/PaymentsClient";
 import { TEACHING_ROLES } from "@/lib/auth/view-as-constants";
+import { withoutUntaggedInspectors } from "@/lib/teaching-tags";
 
 /** Allowed payment_type values: used for filtering. */
 const VALID_TYPES = new Set([
@@ -180,12 +181,14 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
 
   // ── Instructors list for filter dropdown ───────────────────────────────────
   // Every teaching role, so payments on a manager's own classes are filterable too.
-  const { data: instructors } = await admin
+  const { data: rawInstructors } = await admin
     .from("profiles")
-    .select("id, first_name, last_name")
+    .select("id, first_name, last_name, role")
     .in("role", TEACHING_ROLES)
     .eq("deactivated", false)
     .order("last_name", { ascending: true });
+  // An inspector is listed only once they have a teaching tag (they teach nothing otherwise).
+  const instructors = await withoutUntaggedInspectors(admin, rawInstructors ?? []);
 
   const pageData: PaymentsPageData = {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -196,7 +199,7 @@ export default async function PaymentsPage({ searchParams }: PageProps) {
     onlineInvoiceTotal,
     cashCheckTotal,
     failedCount: failedCount ?? 0,
-    instructors: instructors ?? [],
+    instructors,
     actorRole: actor.effectiveRole,
     actorId: actor.user.id,
     filters: {

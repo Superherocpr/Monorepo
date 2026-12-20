@@ -5,6 +5,7 @@
  * All actions (paid, resend, cancel) are handled client-side via InvoiceDetailClient.
  */
 
+import { isInstructorLevel } from "@/lib/auth/view-as-constants";
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getAdminActor } from "@/lib/auth/effective-role";
@@ -32,9 +33,6 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
 
   const profile = actor.profile;
   const role = actor.effectiveRole;
-
-  // Inspectors have no access to invoices
-  if (role === "inspector") redirect("/admin");
 
   const admin = await createAdminClient();
 
@@ -66,7 +64,7 @@ export default async function InvoiceDetailPage({ params }: PageProps) {
   if (!invoice) redirect("/admin/invoices");
 
   // Instructors may only view their own invoices
-  if (role === "instructor" && invoice.instructor_id !== profile.id) {
+  if (isInstructorLevel(role) && invoice.instructor_id !== profile.id) {
     redirect("/admin/invoices");
   }
 

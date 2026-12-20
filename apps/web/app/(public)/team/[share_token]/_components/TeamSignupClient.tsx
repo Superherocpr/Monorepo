@@ -140,7 +140,8 @@ export default function TeamSignupClient({ shareToken, initialView }: Props): Re
 
   /**
    * Creates an account or signs in, then continues into the signup.
-   * Side effects: Supabase auth call, profile insert on account creation.
+   * Side effects: Supabase sign-in, or POST /api/auth/register (creates the
+   * account and profile row) followed by a sign-in.
    * @param e - Form submit event.
    */
   async function handleAuth(e: React.FormEvent): Promise<void> {
@@ -183,40 +184,47 @@ export default function TeamSignupClient({ shareToken, initialView }: Props): Re
       return;
     }
 
-    const { data: authData, error: authError } = await supabase.auth.signUp({
+    // The server creates the auth user and the profile row (browser sessions
+    // cannot write to profiles, THREAT-071) and sends the welcome email. The
+    // profile row is what puts a real name on the roster and RollCall. Then the
+    // browser signs in so the signup continues under the new session.
+    let registerError: string | null = null;
+    try {
+      const registerRes = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          email: email.trim(),
+          phone: phone.trim(),
+          password,
+        }),
+      });
+      if (!registerRes.ok) {
+        const registerJson = (await registerRes.json().catch(() => null)) as { error?: string } | null;
+        registerError = registerJson?.error ?? "Failed to create your account. Please try again.";
+      }
+    } catch {
+      registerError = "Failed to create your account. Please try again.";
+    }
+
+    if (registerError) {
+      setError(registerError);
+      setBusy(false);
+      return;
+    }
+
+    const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
     });
 
     if (authError || !authData.user) {
-      setError(authError?.message ?? "Failed to create your account. Please try again.");
+      setError("Your account was created but we couldn't sign you in. Please choose Sign in to continue.");
       setBusy(false);
       return;
     }
-
-    // The profile row is what puts a real name on the roster and RollCall.
-    const { error: profileError } = await supabase.from("profiles").insert({
-      id: authData.user.id,
-      first_name: firstName.trim(),
-      last_name: lastName.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      role: "customer",
-    });
-
-    if (profileError) {
-      setError("Your account was created but we couldn't save your details. Please contact us.");
-      setBusy(false);
-      return;
-    }
-
-    await fetch("/api/emails/welcome", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ firstName: firstName.trim(), email: email.trim() }),
-    }).catch(() => {
-      // Welcome email failure is non-fatal.
-    });
 
     setUserId(authData.user.id);
     setBusy(false);

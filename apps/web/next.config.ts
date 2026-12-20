@@ -12,6 +12,10 @@ function gitShortSha(): string {
 }
 
 const nextConfig: NextConfig = {
+  experimental: {
+    // Lets `next dev` keep security-upgrade instructions for coding agents current in AGENTS.md
+    agentUpgrade: "security",
+  },
   env: {
     // e.g. "v1.0.0 (abc1234)" — visible in the admin sidebar footer
     NEXT_PUBLIC_APP_VERSION: `v${version} (${gitShortSha()})`,

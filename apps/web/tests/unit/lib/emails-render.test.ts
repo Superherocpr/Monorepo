@@ -34,6 +34,7 @@ import {
   accountDeletedEmail,
   orderShippedEmail,
   staffInviteEmail,
+  staffPromotedEmail,
   customerSetupEmail,
   passwordResetEmail,
   certReminderEmail,
@@ -203,6 +204,25 @@ const FIXTURES: Record<string, Fixture> = {
         personalMessage: null,
         roleLabel: "Inspector",
         actionLink: `${BASE_URL}/setup-password?token_hash=abc&type=recovery`,
+        isTeaching: false,
+      }),
+  },
+
+  staffPromotedEmail: {
+    full: () =>
+      staffPromotedEmail({
+        firstName: "Alex",
+        personalMessage: "Glad to have you teaching.",
+        roleLabel: "Instructor",
+        loginLink: `${BASE_URL}/login`,
+        isTeaching: true,
+      }),
+    sparse: () =>
+      staffPromotedEmail({
+        firstName: "Alex",
+        personalMessage: null,
+        roleLabel: "Inspector",
+        loginLink: `${BASE_URL}/login`,
         isTeaching: false,
       }),
   },

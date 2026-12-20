@@ -23,6 +23,80 @@
 import type { ChangelogEntry } from "@/types/changelog";
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
+  // ── 1.12.2 ─────────────────────────────────────────────────────────────────
+  {
+    version: "1.12.2",
+    date: "2026-12-20",
+    kind: "fixed",
+    title: "Invite staff who already have a customer account",
+    summary:
+      "Inviting someone who had already booked a class used to fail with a vague error. Now the invite panel tells you they have a customer account and offers to make them staff. Their booking history stays and they sign in with their current password.",
+    href: "/admin/staff",
+    roles: ["super_admin"],
+  },
+  // ── 1.12.0 ─────────────────────────────────────────────────────────────────
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "improved",
+    title: "Edit the company name on a group invoice",
+    summary:
+      "Edit Invoice now has a Company name field on group invoices, so a misspelled or changed company can be fixed after the invoice is sent. The customer gets the updated invoice email with the corrected name, and a team class's company name is updated to match.",
+    href: "/admin/invoices",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "new",
+    title: "Choose what each instructor can teach",
+    summary:
+      "On Staff Management, Change Role now has a Can teach list for instructors and managers: BLS, ACLS, PALS, and Super Hero CPR. ACLS and PALS also cover BLS. Every tag covers Super Hero CPR classes, but the Super Hero CPR tag covers only those brand classes. Instructors and managers need at least one ticked, and anyone with nothing saved is treated as BLS. Inspectors can be given tags too, and teach nothing until some are ticked. One Save covers role and tags together. A small badge on each row shows ACLS, PALS, or Super Hero CPR.",
+    roles: ["super_admin"],
+    href: "/admin/staff",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "improved",
+    title: "Inspectors who teach now get the instructor tools",
+    summary:
+      "An inspector can now do everything an instructor can: the same menu and dashboard, rollcall, grading and invoices for their own classes, and payout settings and payouts. They can be offered and claim classes by their teaching tags like anyone else. An inspector shows in the instructor lists and on the public team page once at least one teaching tag is ticked for them.",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "improved",
+    title: "The Staff Directory shows what each person can teach",
+    summary:
+      "Each card now has a Can teach line (for example ACLS, BLS, Super Hero CPR). Super admins show All classes. The old Teaches list is now called Has taught, since it shows classes someone has already completed.",
+    href: "/admin/directory",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "new",
+    title: "Set which qualification each class type needs",
+    summary:
+      "Each class type in Settings now has an Instructor qualification: BLS, ACLS, PALS, or Super Hero CPR. The form shows exactly which instructors a choice reaches. Mark your own brand classes as Super Hero CPR.",
+    roles: ["super_admin"],
+    href: "/admin/settings",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "improved",
+    title: "Open classes only go to people who can teach them",
+    summary:
+      "When a class with students is cancelled, or a customer request is approved, the offer email now only goes to staff whose teaching tags cover that class, whatever their role. An ACLS class is no longer offered to BLS-only instructors, and they cannot claim it. An inspector with the right tags is offered it. Super admins always get every offer. The person who cancelled a class is no longer offered it back.",
+  },
+  {
+    version: "1.12.0",
+    date: "2026-12-09",
+    kind: "improved",
+    title: "Cancelled classes with nobody booked stay quiet",
+    summary:
+      "A cancelled class with no students now just shows as cancelled. No cancellation emails go out, it does not appear under Open Opportunities, and nobody can claim it. A class counts as having students when someone has booked it, or when it has an unpaid group invoice with students on it.",
+  },
   // ── 1.11.0 ─────────────────────────────────────────────────────────────────
   {
     version: "1.11.0",
