@@ -237,6 +237,7 @@ export const GROUPS: GroupDef[] = [
           { text: "Only the class's own instructor sees Get new code. A super admin on someone else's class sees whose code it is instead", role: "super" },
           "Session header displays class type, location, and time for easy reference at the front of the room",
           "A student is sent a branded welcome email the first time they're confirmed: not on repeat check-ins",
+          "If a student corrects their email at check-in (password required), their sign-in email changes to match",
         ],
       },
       {
