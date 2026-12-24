@@ -303,6 +303,14 @@ export default function CreateSessionClient({
     e.preventDefault();
     setError(null);
 
+    // Safari's date/time picker can set the input's value without React's
+    // onChange ever seeing it, leaving form.date / form.start_time empty even
+    // though the fields look filled. Fall back to what the inputs actually hold.
+    const formEl = e.currentTarget as HTMLFormElement;
+    const date = form.date || formEl.querySelector<HTMLInputElement>("#cs-date")?.value || "";
+    const startTime =
+      form.start_time || formEl.querySelector<HTMLInputElement>("#cs-start-time")?.value || "";
+
     // Client-side validation before hitting the API
     if (!form.class_type_id) {
       setError("Please select a class type.");
@@ -316,8 +324,12 @@ export default function CreateSessionClient({
       setError("Please select a location.");
       return;
     }
-    if (!form.date || !form.start_time) {
-      setError("Please enter a date and start time.");
+    if (!date) {
+      setError("Please enter a date.");
+      return;
+    }
+    if (!startTime) {
+      setError("Please enter a start time, including AM or PM.");
       return;
     }
     const durationHours = parseFloat(form.duration_minutes);
@@ -428,7 +440,7 @@ export default function CreateSessionClient({
 
     // Stored as floating wall-clock time: the time entered here is the time
     // shown everywhere, with no timezone conversion. See lib/business-time.ts.
-    const starts_at = toFloatingISO(form.date, form.start_time);
+    const starts_at = toFloatingISO(date, startTime);
     const ends_at = addFloatingMinutes(starts_at, durationMin);
 
     const payload: Record<string, unknown> = {
