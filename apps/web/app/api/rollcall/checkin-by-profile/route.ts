@@ -9,12 +9,15 @@
  * students are confirmed gracefully without an error. On the first confirmation
  * (not the idempotent already-checked-in path), sends the branded rollcall
  * welcome email.
+ * A changed email is written to both the profile and the login (Supabase Auth),
+ * so the two never drift apart; the owner account's email cannot be changed here.
  */
 
 // supabase (admin) handles all DB reads/writes — bypasses RLS since no user
 // session exists at this point.
 import { createAdminClient } from "@/lib/supabase/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { OWNER_EMAILS } from "@/lib/constants";
 // Password verification runs through the shared helper so the anon-key guard and
 // the plain-client rationale live in exactly one place.
 import { verifyPassword } from "@/lib/auth/verify-password";
@@ -200,13 +203,44 @@ export async function POST(request: Request) {
       return Response.json({ success: false, error: "Incorrect password." }, { status: 401 });
     }
 
+    const newEmail = updates.email.trim().toLowerCase();
+    const emailChanged = newEmail !== profile.email.toLowerCase();
+
+    if (emailChanged) {
+      // Owner status is keyed on the email string, so changing it here would
+      // silently remove the owner's protection. Same rule as profile/self-update.
+      if (OWNER_EMAILS.includes(profile.email.toLowerCase())) {
+        return Response.json(
+          {
+            success: false,
+            error: "This account's email cannot be changed here. Please see your instructor.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const { data: taken } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("email", newEmail)
+        .neq("id", profileId)
+        .maybeSingle();
+
+      if (taken) {
+        return Response.json(
+          { success: false, error: "That email address is already in use." },
+          { status: 409 }
+        );
+      }
+    }
+
     // Apply the profile updates
     const { error: updateError } = await supabase
       .from("profiles")
       .update({
         first_name: updates.firstName.trim(),
         last_name: updates.lastName.trim(),
-        email: updates.email.trim().toLowerCase(),
+        email: newEmail,
         phone: updates.phone.trim(),
         address: updates.address?.trim() || null,
         city: updates.city?.trim() || null,
@@ -222,6 +256,31 @@ export async function POST(request: Request) {
         { success: false, error: "Failed to update your information." },
         { status: 500 }
       );
+    }
+
+    // The login email must follow the profile email. Rolled back on failure so
+    // profiles.email can never drift from auth.users.email.
+    if (emailChanged) {
+      const { error: authEmailError } = await supabase.auth.admin.updateUserById(profileId, {
+        email: newEmail,
+        email_confirm: true,
+      });
+
+      if (authEmailError) {
+        const { error: rollbackError } = await supabase
+          .from("profiles")
+          .update({ email: profile.email, updated_at: new Date().toISOString() })
+          .eq("id", profileId);
+
+        console.error("[checkin-by-profile] Auth email update failed:", authEmailError.message);
+        if (rollbackError) {
+          console.error("[checkin-by-profile] Email rollback failed:", rollbackError.message);
+        }
+        return Response.json(
+          { success: false, error: "Failed to update your email address. Please see your instructor." },
+          { status: 500 }
+        );
+      }
     }
 
     // If the student is already on the roster, skip the insert — the profile
@@ -241,7 +300,7 @@ export async function POST(request: Request) {
       booking_id: booking.id,
       first_name: updates.firstName.trim(),
       last_name: updates.lastName.trim(),
-      email: updates.email.trim().toLowerCase(),
+      email: newEmail,
       phone: updates.phone.trim(),
       address_1: updates.address?.trim() || null,
       city: updates.city?.trim() || null,
@@ -268,7 +327,7 @@ export async function POST(request: Request) {
       updates.firstName.trim(),
       updates.lastName.trim()
     );
-    sendWelcomeEmail(updates.email.trim().toLowerCase(), updates.firstName.trim());
+    sendWelcomeEmail(newEmail, updates.firstName.trim());
 
     return Response.json({
       success: true,
